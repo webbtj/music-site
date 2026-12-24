@@ -1,352 +1,1087 @@
 <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Creepy Christmas</title>
+  <meta name="description" content="12 holiday EPs & singles (2013–2024). Stream straight from Bandcamp." />
+  <meta name="theme-color" content="#0a0b0f" />
 
-<html>
-  <head>
-    <link
-      href="https://fonts.googleapis.com/css?family=Anton"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css?family=Antic"
-      rel="stylesheet"
-    />
-    <title>TJ Webb | Worms - Out April 2</title>
-    <link rel="shortcut icon" type="image/png" href="/favicon.png" />
-    <style>
-      strong {
-        text-decoration: underline;
-      }
-      h1 {
-        font-family: "Anton";
-        text-align: center;
-        font-size: 5em;
-        margin: 0;
-        margin-top: 0.5em;
-      }
-      h3 {
-        font-family: "Antic";
-        text-align: center;
-        font-weight: 100;
-        margin: 0;
-      }
-      body {
-        font-family: "Antic", Arial, Helvetica, sans-serif;
-        margin: 0;
-        color: #000;
-      }
+  <!-- Open Graph / Social Share -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Creepy Christmas" />
+  <meta property="og:description" content="12 holiday EPs & singles (2013–2024). Stream straight from Bandcamp." />
+  <meta property="og:url" content="https://webb.tj/" />
+  <meta property="og:image" content="https://webb.tj/assets/og-collage.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Creepy Christmas" />
+  <meta name="twitter:description" content="12 holiday EPs & singles (2013–2024). Stream straight from Bandcamp." />
+  <meta name="twitter:image" content="https://webb.tj/assets/og-collage.jpg" />
 
-      .container {
-        display: flex;
-        flex-direction: row;
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #0a0b0f;
+      --surface: #13151b;
+      --surface-hover: #191c25;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f4f8;
+      --muted: #9aa0ae;
+      --hero-accent: #d94f56;
+      --hero-glow: #3b6998;
+      --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --radius: 14px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100%;
+    }
+
+    body.modal-open {
+      overflow: hidden;
+    }
+
+    /* Subtle analog grain overlay */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 90;
+      opacity: 0.032;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: clamp(3.5rem, 9vw, 6.2rem) 1.25rem clamp(2.25rem, 5vw, 3.25rem);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-mosaic {
+      position: absolute;
+      inset: -40px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      opacity: 0.22;
+      filter: blur(18px) saturate(1.35);
+      transform: rotate(-4deg) scale(1.12);
+      pointer-events: none;
+    }
+
+    .hero-mosaic img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      border-radius: 8px;
+      display: block;
+    }
+
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 18% 25%, rgba(217, 79, 86, 0.22), transparent 52%),
+        radial-gradient(circle at 82% 20%, rgba(59, 105, 152, 0.22), transparent 55%),
+        linear-gradient(to bottom, rgba(10, 11, 15, 0.45), rgba(10, 11, 15, 0.94) 88%, var(--bg));
+      pointer-events: none;
+    }
+
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    h1 {
+      font-size: clamp(2.4rem, 7vw, 4.75rem);
+      line-height: 0.98;
+      letter-spacing: -0.03em;
+      margin: 0 0 0.85rem;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      color: rgba(243, 244, 248, 0.78);
+      font-size: clamp(0.98rem, 2.2vw, 1.15rem);
+      max-width: 48ch;
+      line-height: 1.5;
+      margin: 0 0 1.6rem;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 0.72rem 1.25rem;
+      font-family: var(--font-sans);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      text-decoration: none;
+      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.2s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: var(--hero-accent);
+      color: #0a0b0f;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .count-pill {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+      padding: 0.35rem 0.7rem;
+    }
+
+    /* Main Content */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 1.75rem 1.25rem 4rem;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .filters {
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      appearance: none;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 0.42rem 0.9rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chip:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .chip.active {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.32);
+      color: var(--text);
+    }
+
+    /* Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+
+    @media (min-width: 640px) {
+      .grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.15rem;
       }
+    }
 
-      .item img {
-        max-width: 100%;
+    @media (min-width: 960px) {
+      .grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1.35rem;
       }
+    }
 
-      .footer .item,
-      .nav .item {
-        margin: 0 1em 0 1em;
-        text-align: center;
+    .card {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      text-align: left;
+      padding: 0;
+      color: inherit;
+      font: inherit;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease, background 0.2s ease;
+    }
+
+    .card:hover, .card:focus-visible {
+      outline: none;
+      transform: translateY(-3px);
+      background: var(--surface-hover);
+      border-color: var(--card-accent, var(--border-strong));
+      box-shadow: 0 14px 36px -12px var(--card-glow-rgba, rgba(0, 0, 0, 0.65));
+    }
+
+    .cover-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      overflow: hidden;
+      background: #0d0f14;
+    }
+
+    .cover-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s ease;
+    }
+
+    .card:hover .cover-wrap img {
+      transform: scale(1.035);
+    }
+
+    .year-badge {
+      position: absolute;
+      top: 0.55rem;
+      right: 0.55rem;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      padding: 0.22rem 0.5rem;
+      border-radius: 999px;
+      background: rgba(10, 11, 15, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .accent-bar {
+      height: 3px;
+      width: 100%;
+      background: var(--card-accent, #555);
+      opacity: 0.85;
+    }
+
+    .card-body {
+      padding: 0.75rem 0.85rem 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+      flex: 1;
+    }
+
+    .card-title {
+      font-size: clamp(0.88rem, 2.5vw, 0.98rem);
+      font-weight: 600;
+      line-height: 1.25;
+      color: var(--text);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-meta {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: var(--muted);
+      margin-top: auto;
+      padding-top: 0.2rem;
+    }
+
+    /* Footer */
+    .footer {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 3rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .footer a {
+      color: var(--text);
+      text-decoration: none;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+    }
+
+    .footer a:hover {
+      border-bottom-color: var(--text);
+    }
+
+    /* Empty state */
+    .empty {
+      text-align: center;
+      padding: 4rem 1.5rem;
+      color: var(--muted);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+    }
+
+    /* Modal / Mobile bottom sheet */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(6, 7, 10, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+      animation: fadeIn 0.16s ease;
+    }
+
+    @media (min-width: 820px) {
+      .modal-backdrop {
+        align-items: center;
+        padding: 1.5rem;
       }
+    }
 
-      a {
-        font-family: "Anton";
-        font-weight: bold;
-        color: #000;
-        font-size: 1.5rem;
-        letter-spacing: 0.1em;
-        font-weight: 100;
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(20px); opacity: 0.6; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal {
+      position: relative;
+      width: 100%;
+      max-height: 94dvh;
+      max-width: 960px;
+      background: #101218;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 20px 20px 0 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      animation: slideUp 0.2s ease;
+      box-shadow: 0 30px 90px -20px var(--modal-glow-rgba, rgba(0, 0, 0, 0.85));
+    }
+
+    @media (min-width: 820px) {
+      .modal {
+        max-height: 90vh;
+        border-radius: 20px;
       }
+    }
 
-      h3 a {
-        font-family: inherit;
-        font-weight: inherit;
-        color: inherit;
-        font-size: inherit;
-        letter-spacing: inherit;
+    .modal-ambient {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 360px;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: 0.34;
+    }
+
+    .modal-ambient img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: blur(70px) saturate(1.5);
+      transform: scale(1.25);
+    }
+
+    .modal-ambient::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, rgba(16, 18, 24, 0.25), #101218);
+    }
+
+    .modal-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.85rem 1rem;
+      background: rgba(16, 18, 24, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .icon-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border-radius: 999px;
+      height: 36px;
+      min-width: 36px;
+      padding: 0 0.75rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: var(--border-strong);
+    }
+
+    .modal-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+      padding: 1.25rem 1.25rem 2.25rem;
+    }
+
+    @media (min-width: 820px) {
+      .modal-grid {
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 2rem;
+        padding: 1.75rem 1.75rem 2.25rem;
       }
+    }
 
-      .item {
-        width: 50%;
-        vertical-align: top;
-        margin: 5em;
-      }
+    .modal-cover {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #0b0c10;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 18px 46px -14px var(--modal-glow-rgba, rgba(0, 0, 0, 0.8));
+      margin-bottom: 1rem;
+    }
 
-      .item.item-full {
-        width: 100%;
-        margin-top: 0;
-      }
+    .modal-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
 
-      .wrap::before {
-        content: " ";
-        display: block;
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 100%;
-        height: 100%;
-        opacity: 0.9;
-        background-image: url("/worms/bg.png");
-        background-repeat: no-repeat;
-        background-attachment: fixed;
-        filter: blur(100px);
-      }
-      .wrap,
-      .wrap-content {
-        position: relative;
-      }
+    .player-shell {
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: #14161d;
+    }
 
-      .heading-wrapper {
-        display: flex;
-        flex-direction: column;
-        width: fit-content;
-        margin: auto;
-        margin-top: 3rem;
-      }
+    .player-shell iframe {
+      display: block;
+      width: 100%;
+      border: 0;
+    }
 
-      .heading-wrapper h1 {
-        width: fit-content;
-        margin: auto;
-      }
+    .modal-title {
+      font-size: clamp(1.5rem, 3.8vw, 2.2rem);
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      margin: 0 0 0.45rem;
+    }
 
-      .heading-wrapper p {
-        width: fit-content;
-        margin-left: auto;
-        margin-top: 0;
-        font-size: 1.2rem;
-        font-weight: bold;
-      }
+    .modal-byline {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 1.25rem;
+      line-height: 1.5;
+    }
 
-      .inline-link {
-        color: inherit;
-        font-size: inherit;
-        font-family: inherit;
-      }
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-bottom: 0.45rem;
+    }
 
-      .related {
-        display: flex;
-        flex-wrap: wrap;
-        row-gap: 1em;
-        column-gap: 1em;
-        justify-content: space-around;
-        margin-top: 1rem;
-      }
+    .app-hint {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin: 0 0 1.5rem;
+    }
 
-      .related .item {
-        width: 23%;
-        margin: 0;
-      }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-bottom: 1.35rem;
+    }
 
-      .related .item a {
-        font-family: inherit;
-        font-size: inherit;
-        letter-spacing: inherit;
-        color: inherit;
-        font-weight: inherit;
-      }
+    .tag {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      padding: 0.22rem 0.58rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(243, 244, 248, 0.8);
+    }
 
-      .related .item span {
-        font-size: 0.69rem;
-        display: block;
-        width: 100%;
-        text-align: center;
-      }
+    .section-block {
+      margin-top: 1.35rem;
+      padding-top: 1.2rem;
+      border-top: 1px solid var(--border);
+    }
 
-      /* Extra small devices (phones, 600px and down) */
-      @media only screen and (max-width: 768px) {
-        .item {
-          width: 100%;
-          margin: 0;
-        }
-        .container {
-          flex-direction: column-reverse;
-        }
+    .section-label {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 0 0 0.6rem;
+    }
 
-        .container.footer,
-        .container.nav {
-          flex-direction: column;
-        }
+    .prose {
+      font-size: 0.94rem;
+      line-height: 1.6;
+      color: rgba(243, 244, 248, 0.88);
+      word-break: break-word;
+    }
 
-        .container.footer .item,
-        .container.nav .item {
-          margin: 0.5em;
-        }
-      }
-    </style>
-    <meta name='impact-site-verification' value='29fc7120-a776-4eb5-b16c-12d4c238c9a1'>
-  </head>
+    .prose p {
+      margin: 0 0 0.75rem;
+    }
 
-  <body>
-    <div class="wrap">
-      <div class="wrap-content">
-        <nav class="container nav">
-          <div class="item">
-            <a href="/">Home</a>
-          </div>
-          <div class="item">
-            <a href="/merch">Merch</a>
-          </div>
-          <div class="item">
-            <a href="/discography">Discography</a>
-          </div>
-          <div class="item">
-            <a href="/press">Press</a>
-          </div>
-        </nav>
+    .prose p:last-child {
+      margin-bottom: 0;
+    }
 
-        <div class="heading-wrapper">
-          <img src="/worms/title.png" alt="WORMS BY: TJ WEBB" />
+    .prose a {
+      color: var(--modal-accent, #f3f4f8);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .tracklist {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+    }
+
+    .tracklist li {
+      display: grid;
+      grid-template-columns: 2rem minmax(0, 1fr) auto;
+      gap: 0.5rem;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      align-items: baseline;
+    }
+
+    .tracklist li:last-child {
+      border-bottom: none;
+    }
+
+    .track-num {
+      color: var(--muted);
+    }
+
+    .track-dur {
+      color: var(--muted);
+      font-size: 0.74rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="hero">
+    <div class="hero-mosaic" id="hero-mosaic" aria-hidden="true"></div>
+    <div class="hero-scrim" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="eyebrow" id="hero-eyebrow">ARCHIVE</div>
+      <h1>Creepy Christmas</h1>
+      <p class="subtitle">Holiday EPs &amp; singles pulled straight from Bandcamp. Click any sleeve to listen, read the liner notes, or grab it.</p>
+      <div class="hero-actions">
+        <button class="btn btn-primary" id="play-latest-btn" type="button">&#9654; Play Latest</button>
+        <span class="count-pill" id="release-count"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toolbar" id="toolbar" hidden>
+      <div class="filters" role="tablist" aria-label="Filter releases">
+        <button class="chip active" type="button" data-filter="all">All</button>
+        <button class="chip" type="button" data-filter="album">EPs / Albums</button>
+        <button class="chip" type="button" data-filter="track">Singles</button>
+      </div>
+    </div>
+
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty-state" hidden>No releases found. Add Bandcamp URLs to <code>urls.txt</code> and re-run <code>python3 build.py</code>.</div>
+  </main>
+
+  <footer class="footer">
+    <span>Creepy Christmas</span>
+    <span id="footer-links"></span>
+  </footer>
+
+  <!-- Release Modal / Mobile Sheet -->
+  <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal" id="modal-panel">
+      <div class="modal-ambient" aria-hidden="true"><img id="modal-ambient-img" alt="" /></div>
+      <div class="modal-topbar">
+        <div class="modal-nav">
+          <button class="icon-btn" id="prev-btn" type="button" aria-label="Previous release">&larr; Prev</button>
+          <button class="icon-btn" id="next-btn" type="button" aria-label="Next release">Next &rarr;</button>
         </div>
-
-        <h3>
-          everywhere april 2 |
-          <a href="https://distrokid.com/hyperfollow/tjwebb/worms">pre-save</a>
-        </h3>
-
-        <div class="container">
-          <div class="item">
-            <img src="/worms/album.png" alt="TJ Webb - Worms album cover" />
-          </div>
-          <div class="item">
-            <p>
-              TJ Webb is back with his first album of 2022, Worms. Worms is a
-              punk rock record, 9 loud songs (plus a couple of tame ones)
-              clocking in at 18 minutes from start to finish. The songs are
-              short, sometimes silly, stripped down, often silly, fast, and
-              mostly silly.
-            </p>
-            <p>
-              It's the <strong>Bloodhound Gang</strong> on the tea cups at
-              Disney.
-            </p>
-            <p>
-              It's <strong>Gary Busey</strong> at a table read of a
-              <strong>Seth MacFarlane</strong> script.
-            </p>
-            <p>It's <strong>blink-182</strong> cold cranking a chainsaw.</p>
-            <p>
-              It's the
-              <strong>Presidents of The United States of America</strong> meets
-              someone who should be speaking with a professional but is not
-              currently speaking with a professional.
-            </p>
-            <h3>Related Releases</h3>
-            <div class="related">
-              <div class="item">
-                <a
-                  href="https://distrokid.com/hyperfollow/tjwebb/everyone-but-you"
-                  target="_blank"
-                >
-                  <img
-                    src="/worms/everyone_but_you.png"
-                    alt="TJ Webb - Everyone But You single cover"
-                  />
-                  <span>
-                    Everyone But You [single] <br />
-                    4 March, 2022
-                  </span>
-                </a>
-              </div>
-              <div class="item">
-                <a
-                  href="https://distrokid.com/hyperfollow/tjwebb/everyone-but-you-nighttime-remix"
-                  target="_blank"
-                >
-                  <img
-                    src="/worms/everyone_but_you_nighttime_remix.png"
-                    alt="TJ Webb - Everyone But You (Nighttime Remix) cover"
-                  />
-                  <span>
-                    Everyone But You (Nighttime Remix) <br />
-                    18 March, 2022
-                  </span>
-                </a>
-              </div>
-              <div class="item">
-                <a
-                  href="https://distrokid.com/hyperfollow/tjwebb/dinosaurs-are-real-2"
-                  target="_blank"
-                >
-                  <img
-                    src="/worms/dinosaurs_are_real.png"
-                    alt="TJ Webb - New music coming soon"
-                  />
-                  <span>
-                    Dinosaurs Are Real [EP] <br />
-                    25 March, 2022
-                  </span>
-                </a>
-              </div>
-              <div class="item">
-                <a
-                  href="https://distrokid.com/hyperfollow/tjwebb/dont-fit-remixes"
-                  target="_blank"
-                >
-                  <img
-                    src="/worms/dont_fit_remixes.png"
-                    alt="TJ Webb - New music coming soon"
-                  />
-                  <span>
-                    Don't Fit Remixes [EP] <br />
-                    1 April, 2022
-                  </span>
-                </a>
-              </div>
-              <div class="item">
-                <img
-                  src="/worms/coming_soon.png"
-                  alt="TJ Webb - New music coming soon"
-                />
-                <span>
-                  ???? ?? [EP] <br />
-                  3 June, 2022
-                </span>
-              </div>
-              <div class="item">
-                <img
-                  src="/worms/coming_soon.png"
-                  alt="TJ Webb - New music coming soon"
-                />
-                <span>
-                  ??????? ????? [Album] <br />
-                  1 July, 2022
-                </span>
-              </div>
-            </div>
-          </div>
+        <button class="icon-btn" id="close-btn" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-grid">
+        <div>
+          <div class="modal-cover"><img id="modal-cover-img" alt="" /></div>
+          <div class="player-shell" id="player-shell"></div>
         </div>
-
-        <div class="container footer">
-          <div class="item">
-            <a href="https://tjwebb.bandcamp.com/">Bandcamp</a>
+        <div>
+          <h2 class="modal-title" id="modal-title"></h2>
+          <div class="modal-byline" id="modal-byline"></div>
+          <div class="modal-actions">
+            <a class="btn btn-primary" id="bc-link" target="_blank" rel="noopener">Buy / Download on Bandcamp &#8599;</a>
+            <button class="btn btn-ghost" id="copy-link-btn" type="button">Copy Link</button>
           </div>
-          <div class="item">
-            <a href="https://www.instagram.com/webb.tj/">Instagram</a>
+          <p class="app-hint">Links open in the Bandcamp app on mobile if installed.</p>
+          <div class="tags" id="modal-tags" hidden></div>
+          <div class="section-block" id="about-section" hidden>
+            <h3 class="section-label">About</h3>
+            <div class="prose" id="modal-about"></div>
           </div>
-          <div class="item">
-            <a href="https://www.facebook.com/TJWebbMusic/">Facebook</a>
+          <div class="section-block" id="credits-section" hidden>
+            <h3 class="section-label">Credits</h3>
+            <div class="prose" id="modal-credits"></div>
           </div>
-          <div class="item">
-            <a href="https://twitter.com/webbtj">Twitter</a>
-          </div>
-          <div class="item">
-            <a href="https://open.spotify.com/artist/2vTwnB91s8C8IEfrnCm7tb"
-              >Spotify</a
-            >
-          </div>
-          <div class="item">
-            <a href="https://music.apple.com/ca/artist/tj-webb/1094437105"
-              >Apple Music</a
-            >
-          </div>
-          <div class="item">
-            <a href="https://music.youtube.com/channel/UC_0JrJBjPf9IOmpNBAd8M_g"
-              >YouTube Music</a
-            >
+          <div class="section-block" id="tracks-section" hidden>
+            <h3 class="section-label">Tracklist</h3>
+            <ol class="tracklist" id="modal-tracks"></ol>
           </div>
         </div>
       </div>
     </div>
-  </body>
+  </div>
+
+  <script id="releases-data" type="application/json">[{"id": 4222836368, "slug": "santa-claus-is-coming-to-town-4222836368", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/santa-claus-is-coming-to-town", "title": "santa claus is coming to town", "artist": "TJ Webb", "release_date": "24 Dec 2024 18:55:58 GMT", "year": 2024, "sort_ts": 1735066558.0, "about": "twelve years of this garbage\nkeep your apostrophes", "credits": "mixed + mastered + produced by tj\nart by tj", "tags": ["electronic", "experimental", "rock", "indie", "indie rock", "industrial"], "cover": "assets/covers/album-4222836368-santa-claus-is-coming-to-town.jpg", "cover_remote": "https://f4.bcbits.com/img/a0819808250_5.jpg", "tracks": [{"num": 1, "title": "santa claus is coming to town", "duration": 84.168}, {"num": 2, "title": "happy holidays, you bastard (v3)", "duration": 34.3447}], "accent": "#f13035", "glow": "#9e51b8"}, {"id": 3491314008, "slug": "merry-christmas-i-dont-want-to-fight-tonight-3491314008", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/merry-christmas-i-dont-want-to-fight-tonight", "title": "merry christmas i dont want to fight tonight", "artist": "TJ Webb", "release_date": "24 Dec 2023 23:25:46 GMT", "year": 2023, "sort_ts": 1703460346.0, "about": "", "credits": "", "tags": ["electronic", "experimental", "rock", "indie", "indie rock", "industrial"], "cover": "assets/covers/album-3491314008-merry-christmas-i-dont-want-to-fight-tonight.jpg", "cover_remote": "https://f4.bcbits.com/img/a1291016297_5.jpg", "tracks": [{"num": 1, "title": "merry christmas i dont want to fight tonight", "duration": 284.388}], "accent": "#5ca2c5", "glow": "#3c4b8f"}, {"id": 2674619634, "slug": "doug-2674619634", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/doug", "title": "doug!", "artist": "TJ Webb", "release_date": "22 Dec 2022 03:41:24 GMT", "year": 2022, "sort_ts": 1671680484.0, "about": "creepy\nchristmas\nten\n---\ndoug!\ngoogle doug flag if you don't get the gag...\n---\nthe tenth instalment of #creepychristmas\nthere's a theme, get it?\nthere ya go!\n---\nhappy festivus and noise\nlove yas\nsee ya in the funnie pages ;)", "credits": "blue christmas - written by bill hayes and jay w. johnson, originally recorded by doye o'dell (1948), made famous by elvis presley\n\nwhite christmas - written by irving berlin from the film holiday inn (1942), made famous by bing crosby\n\ngreen christmas - written by steven page and ed robertson from the film how the grinch stole christmas!, originally performed and made famous by barenaked ladies\n\n---\n\nall noises made by tj webb", "tags": ["christmas", "electronic", "experimental", "rock", "cover", "creepy"], "cover": "assets/covers/album-2674619634-doug.jpg", "cover_remote": "https://f4.bcbits.com/img/a3240162830_5.jpg", "tracks": [{"num": 1, "title": "Blue Christmas", "duration": 123.171}, {"num": 2, "title": "White Christmas", "duration": 216.0}, {"num": 3, "title": "Green Christmas", "duration": 184.769}], "accent": "#39f130", "glow": "#121bc1"}, {"id": 2401654162, "slug": "christmas-is-going-to-the-dogs-2401654162", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/christmas-is-going-to-the-dogs", "title": "Christmas Is Going To The Dogs", "artist": "TJ Webb", "release_date": "24 Dec 2021 10:56:18 GMT", "year": 2021, "sort_ts": 1640343378.0, "about": "back for creepy christmas nine, this time ruining some modern classics, just barely in time for christmas 2021", "credits": "Christmas Is Going To The Dogs originally by Eels (2000)\nXmas Has Been X'ed originally by NOFX (2012)\nWinter Wonderland written by Felix Bernard & Richard Bernhard Smith (1934)\n--\nall instruments, vocals, engineering, mixing, mastering by tj webb\ncover photo - Joe Uttaro", "tags": ["electronic", "experimental", "rock", "christmas", "creepy christmas", "indie"], "cover": "assets/covers/album-2401654162-christmas-is-going-to-the-dogs.jpg", "cover_remote": "https://f4.bcbits.com/img/a2615795071_5.jpg", "tracks": [{"num": 1, "title": "Christmas Is Going To The Dogs", "duration": 171.0}, {"num": 2, "title": "Xmas Has Been X'ed", "duration": 215.672}, {"num": 3, "title": "Winter Wonderland (Instrumental)", "duration": 173.845}], "accent": "#5c82c5", "glow": "#3ace6e"}, {"id": 3844055425, "slug": "creepy-christmas-null-3844055425", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/creepy-christmas-null", "title": "CREEPY CHRISTMAS NULL", "artist": "TJ Webb", "release_date": "21 Dec 2020 00:00:00 GMT", "year": 2020, "sort_ts": 1608508800.0, "about": "2020 sucked\nlike a lot\nit took a lot of things away from us\nlet's get this f***er outta here and move on to 2021\nand let's have some fun with it, so here we go again...\nthis year was so f***ed it shouldn't even count\nso instead of creepy christmas 8 I give you\nCREEPY CHRISTMAS NULL\n**NULL**\n**NOTHING**\n**DOESN'T COUNT**\nbut it's here anyways\nI've wrecked Vince's classic, but it's ok 'cuz I also trashed Mariah's *cough* gem\nI also made a song for Mr. Burns", "credits": "all I want for christmas is you written by mariah carey and walter afanasieff.\n\ntwelve days of christmas is a traditional christmas song, these versions are based on frederic austin's interpolation.\n\nchristmas time is here is written by vince guaraldi; i didn't use the lyrics but they're by lee mendelson\n\neverything is recorded/performed/produced/mixed/mastered/made by me. i'm tj webb.", "tags": ["electronic", "experimental", "rock", "christmas", "creepy", "creepychristmas"], "cover": "assets/covers/album-3844055425-creepy-christmas-null.jpg", "cover_remote": "https://f4.bcbits.com/img/a0979143112_5.jpg", "tracks": [{"num": 1, "title": "All I Want For Christmas Is You", "duration": 252.769}, {"num": 2, "title": "12 Days Of Christmas", "duration": 346.674}, {"num": 3, "title": "Christmas Time Is Here (Chips)", "duration": 145.007}, {"num": 4, "title": "5 Golden Rings", "duration": 232.007}, {"num": 5, "title": "12 Days Of Christmas (Abridged)", "duration": 197.34}, {"num": 6, "title": "Christmas Time Is Here (Lament)", "duration": 167.807}, {"num": 7, "title": "39 Days Of Christmas (Unabridged) [For Monty]", "duration": 2509.34}], "accent": "#b8c7d9", "glow": "#4f5d75"}, {"id": 274124577, "slug": "last-christmas-274124577", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/last-christmas", "title": "last christmas", "artist": "TJ Webb", "release_date": "24 Dec 2019 09:43:07 GMT", "year": 2019, "sort_ts": 1577180587.0, "about": "wham bham thank you mha'am... creepy christmas 7 is two versions of last christmas by wham.", "credits": "", "tags": ["electronic", "experimental", "rock", "indie", "indie rock", "industrial"], "cover": "assets/covers/album-274124577-last-christmas.jpg", "cover_remote": "https://f4.bcbits.com/img/a2124515955_5.jpg", "tracks": [{"num": 1, "title": "last christmas 2", "duration": 226.679}, {"num": 2, "title": "last christmas 1", "duration": 226.769}], "accent": "#b8c7d9", "glow": "#4f5d75"}, {"id": 3297550603, "slug": "do-you-hear-what-i-hear-3297550603", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/do-you-hear-what-i-hear", "title": "Do You Hear What I Hear?", "artist": "TJ Webb", "release_date": "19 Dec 2018 11:19:50 GMT", "year": 2018, "sort_ts": 1545218390.0, "about": "#CreepyChristmas 6 is here and it has a big weird ear on it. The ear is for hearing, as in \"Do You Know What I Hear?\" Three more Christmas classics ruined by yours truly. Despise reworkings of Jingle Bells and Carol of the Bells, as well as the title track, Do You Hear What I Hear?", "credits": "made by TJ Webb", "tags": ["electronic", "experimental", "rock", "christmas", "creepychristmas", "indie"], "cover": "assets/covers/album-3297550603-do-you-hear-what-i-hear.jpg", "cover_remote": "https://f4.bcbits.com/img/a0886327928_5.jpg", "tracks": [{"num": 1, "title": "Do You Hear What I Hear?", "duration": 208.975}, {"num": 2, "title": "Carol Of The Bells", "duration": 184.439}, {"num": 3, "title": "Jingle Bells", "duration": 388.381}], "accent": "#b8c7d9", "glow": "#4f5d75"}, {"id": 886286472, "slug": "o-holy-night-886286472", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/o-holy-night", "title": "O Holy Night", "artist": "TJ Webb", "release_date": "15 Dec 2017 11:29:46 GMT", "year": 2017, "sort_ts": 1513337386.0, "about": "The fifth annual #CreepyChristmas release. Four more tracks, three more songs (I borrowed the math from last year). Interpretations of Holiday classics O Holy Night, Rockin' around the Christmas Tree, and Dance of the Sugar Plum Fairy from the Nutcracker. The EP closes with a remix of O Holy Night, Fall to your Knees, relying heavily on the pitch-shifted vocals", "credits": "performed, recorded, mixed, mastered, and original melodic and compositional elements by TJ Webb.", "tags": ["christmas", "electronic", "experimental", "rock", "creepychristmas", "indie"], "cover": "assets/covers/album-886286472-o-holy-night.jpg", "cover_remote": "https://f4.bcbits.com/img/a3279324534_5.jpg", "tracks": [{"num": 1, "title": "O Holy Night", "duration": 262.381}, {"num": 2, "title": "Dance Of The Sugar Plum Fairy", "duration": 223.083}, {"num": 3, "title": "Rockin' Around The Christmas Tree", "duration": 232.739}, {"num": 4, "title": "Fall To Your Knees", "duration": 272.663}], "accent": "#3140f0", "glow": "#827935"}, {"id": 2462531122, "slug": "what-child-is-this-ep-2462531122", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/what-child-is-this-ep", "title": "what child is this (ep)", "artist": "TJ Webb", "release_date": "21 Dec 2016 00:00:00 GMT", "year": 2016, "sort_ts": 1482278400.0, "about": "Every bit as reliable and delicious as your holiday fruitcake, #CreepyChristmas is back with the biggest instalment yet! Four tracks, three songs! (don't worry about the math). Two versions of What Child is This along with interpretations of Happy Xmas and Auld Lang Syne.", "credits": "All Instrumentation, Vocals, Engineering, Mixing, Mastering: TJ Webb\nOriginal music for Happy Xmas & Auld Lang Syne: TJ Webb\nWhat Child is This lyrics: William Chatterton Dix (1865)\nHappy Xmas lyrics: John Lennon & Yoko Ono (1971)\nAuld Lang Syne lyrics: Robert Burns (1788)", "tags": ["electronic", "experimental", "rock", "indie", "indie rock", "industrial"], "cover": "assets/covers/album-2462531122-what-child-is-this-ep.jpg", "cover_remote": "https://f4.bcbits.com/img/a1079753107_5.jpg", "tracks": [{"num": 1, "title": "what child is this (forgotten)", "duration": 279.136}, {"num": 2, "title": "happy xmas (broken)", "duration": 245.864}, {"num": 3, "title": "auld lang syne (darkened)", "duration": 212.807}, {"num": 4, "title": "what child is this (erased)", "duration": 154.733}], "accent": "#f13030", "glow": "#856c32"}, {"id": 2457053360, "slug": "god-rest-ye-merry-gentlemen-versions-2457053360", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/god-rest-ye-merry-gentlemen-versions", "title": "god Rest Ye Merry Gentlemen [versions]", "artist": "TJ Webb", "release_date": "18 Dec 2015 00:00:00 GMT", "year": 2015, "sort_ts": 1450396800.0, "about": "", "credits": "", "tags": ["electronic", "experimental", "rock", "indie", "indie rock", "industrial"], "cover": "assets/covers/album-2457053360-god-rest-ye-merry-gentlemen-versions.jpg", "cover_remote": "https://f4.bcbits.com/img/a2663345062_5.jpg", "tracks": [{"num": 1, "title": "god Rest Ye Merry Gentlemen [main]", "duration": 342.64}, {"num": 2, "title": "god Rest Ye Merry Gentlemen [strip]", "duration": 341.458}, {"num": 3, "title": "god Rest Ye Merry Gentlemen [short]", "duration": 245.066}], "accent": "#b8c7d9", "glow": "#4f5d75"}, {"id": 3220304151, "slug": "we-three-kings-3220304151", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/we-three-kings", "title": "We Three Kings", "artist": "TJ Webb", "release_date": "24 Dec 2014 00:00:00 GMT", "year": 2014, "sort_ts": 1419379200.0, "about": "The re-release and #creepychristmas fun continues with 2014's destruction of \"We Three Kings\". Vocals recorded through the mic component of a guitar talk box and originally released on Christmas Eve because, ya know, procrastination.", "credits": "", "tags": ["christmas", "electronic", "experimental", "rock", "creepychristmas", "indie"], "cover": "assets/covers/album-3220304151-we-three-kings.jpg", "cover_remote": "https://f4.bcbits.com/img/a1969579298_5.jpg", "tracks": [{"num": 1, "title": "We Three Kings", "duration": 324.006}], "accent": "#d9bf95", "glow": "#878f3c"}, {"id": 3282910233, "slug": "little-drummer-boy-3282910233", "item_type": "album", "url": "https://tjwebb.bandcamp.com/album/little-drummer-boy", "title": "Little Drummer Boy", "artist": "TJ Webb", "release_date": "20 Dec 2013 00:00:00 GMT", "year": 2013, "sort_ts": 1387497600.0, "about": "The rerelease series is back with the #creepchristmas track that started it all, 2013's Little Drummer Boy. The first instalment in the tradition of ruining Christmas Classics.", "credits": "", "tags": ["christmas", "electronic", "experimental", "rock", "creepychristmas", "indie"], "cover": "assets/covers/album-3282910233-little-drummer-boy.jpg", "cover_remote": "https://f4.bcbits.com/img/a1833735937_5.jpg", "tracks": [{"num": 1, "title": "Little Drummer Boy", "duration": 154.0}], "accent": "#f17130", "glow": "#827e35"}]</script>
+  <script>
+    (function () {
+      const releases = JSON.parse(document.getElementById("releases-data").textContent || "[]");
+      let activeFilter = "all";
+      let visibleReleases = releases.slice();
+      let currentIndex = -1;
+
+      const gridEl = document.getElementById("grid");
+      const emptyEl = document.getElementById("empty-state");
+      const toolbarEl = document.getElementById("toolbar");
+      const heroMosaic = document.getElementById("hero-mosaic");
+      const heroEyebrow = document.getElementById("hero-eyebrow");
+      const countEl = document.getElementById("release-count");
+      const playLatestBtn = document.getElementById("play-latest-btn");
+      const footerLinks = document.getElementById("footer-links");
+
+      const backdrop = document.getElementById("modal-backdrop");
+      const panel = document.getElementById("modal-panel");
+      const ambientImg = document.getElementById("modal-ambient-img");
+      const coverImg = document.getElementById("modal-cover-img");
+      const playerShell = document.getElementById("player-shell");
+      const titleEl = document.getElementById("modal-title");
+      const bylineEl = document.getElementById("modal-byline");
+      const bcLink = document.getElementById("bc-link");
+      const copyBtn = document.getElementById("copy-link-btn");
+      const tagsEl = document.getElementById("modal-tags");
+      const aboutSec = document.getElementById("about-section");
+      const aboutEl = document.getElementById("modal-about");
+      const creditsSec = document.getElementById("credits-section");
+      const creditsEl = document.getElementById("modal-credits");
+      const tracksSec = document.getElementById("tracks-section");
+      const tracksEl = document.getElementById("modal-tracks");
+
+      function hexToRgba(hex, alpha) {
+        const clean = (hex || "#d94f56").replace("#", "");
+        const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+        const r = parseInt(full.slice(0, 2), 16) || 217;
+        const g = parseInt(full.slice(2, 4), 16) || 79;
+        const b = parseInt(full.slice(4, 6), 16) || 86;
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      function getContrastInk(hex) {
+        const clean = (hex || "#d94f56").replace("#", "");
+        const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+        const r = parseInt(full.slice(0, 2), 16) || 217;
+        const g = parseInt(full.slice(2, 4), 16) || 79;
+        const b = parseInt(full.slice(4, 6), 16) || 86;
+        const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+        return yiq >= 135 ? "#0a0b0f" : "#f5f6fa";
+      }
+
+      function esc(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatRichText(text) {
+        const cleaned = String(text || "").trim();
+        if (!cleaned) return "";
+        const paragraphs = cleaned.split(/\n{2,}/);
+        return paragraphs.map((p) => {
+          let html = esc(p).replace(/\n/g, "<br />");
+          html = html.replace(
+            /(https?:\/\/[^\s<]+)/g,
+            '<a href="$1" target="_blank" rel="noopener">$1</a>'
+          );
+          return `<p>${html}</p>`;
+        }).join("");
+      }
+
+      function formatDuration(sec) {
+        const total = Math.round(Number(sec) || 0);
+        if (total <= 0) return "";
+        const m = Math.floor(total / 60);
+        const s = String(total % 60).padStart(2, "0");
+        return `${m}:${s}`;
+      }
+
+      function releaseTypeLabel(r) {
+        const count = (r.tracks || []).length;
+        if (r.item_type === "track" || count <= 1) return "Single";
+        return `${count} tracks`;
+      }
+
+      function buildEmbedIframe(r) {
+        const typeKey = r.item_type === "track" ? "track" : "album";
+        const trackCount = (r.tracks || []).length;
+        const showTracklist = r.item_type !== "track" && trackCount > 1;
+        const linkcol = (r.accent || "#d94f56").replace("#", "");
+        const height = showTracklist ? 120 + Math.min(trackCount, 10) * 33 : 120;
+        const iframe = document.createElement("iframe");
+        iframe.style.height = `${height}px`;
+        iframe.setAttribute("seamless", "");
+        iframe.setAttribute("title", `${r.title} Bandcamp player`);
+        iframe.src =
+          `https://bandcamp.com/EmbeddedPlayer/${typeKey}=${encodeURIComponent(r.id)}` +
+          `/size=large/bgcol=14161d/linkcol=${linkcol}/tracklist=${showTracklist}/artwork=none/transparent=true/`;
+        return iframe;
+      }
+
+      function initHero() {
+        if (!releases.length) {
+          playLatestBtn.hidden = true;
+          emptyEl.hidden = false;
+          return;
+        }
+        const years = releases.map((r) => r.year).filter(Boolean);
+        if (years.length) {
+          const minY = Math.min(...years);
+          const maxY = Math.max(...years);
+          heroEyebrow.textContent = minY === maxY ? `ARCHIVE · ${maxY}` : `ARCHIVE · ${minY}–${maxY}`;
+        }
+        countEl.textContent = `${releases.length} release${releases.length === 1 ? "" : "s"}`;
+
+        const latest = releases[0];
+        document.documentElement.style.setProperty("--hero-accent", latest.accent || "#d94f56");
+        document.documentElement.style.setProperty("--hero-glow", latest.glow || "#3b6998");
+        playLatestBtn.style.background = latest.accent || "#d94f56";
+        playLatestBtn.style.color = getContrastInk(latest.accent || "#d94f56");
+
+        releases.slice(0, 8).forEach((r) => {
+          if (!r.cover) return;
+          const img = document.createElement("img");
+          img.src = r.cover;
+          img.alt = "";
+          img.loading = "lazy";
+          heroMosaic.appendChild(img);
+        });
+
+        // Show filter bar only if both EPs/albums and singles exist
+        const hasAlbums = releases.some((r) => r.item_type !== "track" && (r.tracks || []).length > 1);
+        const hasSingles = releases.some((r) => r.item_type === "track" || (r.tracks || []).length <= 1);
+        if (hasAlbums && hasSingles) {
+          toolbarEl.hidden = false;
+        }
+
+        const firstBandUrl = (() => {
+          try {
+            return new URL(releases[0].url).origin;
+          } catch (_) {
+            return "";
+          }
+        })();
+        if (firstBandUrl) {
+          footerLinks.innerHTML = `<a href="${esc(firstBandUrl)}" target="_blank" rel="noopener">All music on Bandcamp &#8599;</a>`;
+        }
+      }
+
+      function renderGrid() {
+        gridEl.innerHTML = "";
+        visibleReleases = releases.filter((r) => {
+          if (activeFilter === "all") return true;
+          const isSingle = r.item_type === "track" || (r.tracks || []).length <= 1;
+          return activeFilter === "track" ? isSingle : !isSingle;
+        });
+
+        emptyEl.hidden = visibleReleases.length > 0;
+
+        visibleReleases.forEach((r, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "card";
+          btn.style.setProperty("--card-accent", r.accent || "#d94f56");
+          btn.style.setProperty("--card-glow-rgba", hexToRgba(r.glow || r.accent, 0.55));
+          btn.addEventListener("click", () => openModal(idx, true));
+
+          const yearBadge = r.year ? `<span class="year-badge">${esc(r.year)}</span>` : "";
+          const coverHtml = r.cover
+            ? `<img src="${esc(r.cover)}" alt="${esc(r.title)} cover art" loading="lazy" />`
+            : "";
+
+          btn.innerHTML = `
+            <div class="cover-wrap">
+              ${coverHtml}
+              ${yearBadge}
+            </div>
+            <div class="accent-bar"></div>
+            <div class="card-body">
+              <div class="card-title">${esc(r.title)}</div>
+              <div class="card-meta">${esc(releaseTypeLabel(r))}</div>
+            </div>
+          `;
+          gridEl.appendChild(btn);
+        });
+      }
+
+      function openModal(idx, pushHash) {
+        if (!visibleReleases.length) return;
+        currentIndex = ((idx % visibleReleases.length) + visibleReleases.length) % visibleReleases.length;
+        const r = visibleReleases[currentIndex];
+        const accent = r.accent || "#d94f56";
+        const glow = r.glow || accent;
+
+        panel.style.setProperty("--modal-accent", accent);
+        panel.style.setProperty("--modal-glow-rgba", hexToRgba(glow, 0.55));
+
+        ambientImg.src = r.cover || "";
+        coverImg.src = r.cover || "";
+        coverImg.alt = `${r.title} cover art`;
+
+        // Recreate iframe instead of mutating src so Back button isn't polluted
+        playerShell.innerHTML = "";
+        playerShell.appendChild(buildEmbedIframe(r));
+
+        titleEl.textContent = r.title;
+        const byParts = [];
+        if (r.artist) byParts.push(r.artist);
+        if (r.release_date) {
+          byParts.push(r.release_date);
+        } else if (r.year) {
+          byParts.push(String(r.year));
+        }
+        byParts.push(releaseTypeLabel(r));
+        bylineEl.textContent = byParts.join(" · ");
+
+        bcLink.href = r.url;
+        bcLink.style.background = accent;
+        bcLink.style.color = getContrastInk(accent);
+
+        if (r.tags && r.tags.length) {
+          tagsEl.innerHTML = r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+          tagsEl.hidden = false;
+        } else {
+          tagsEl.hidden = true;
+        }
+
+        if (r.about) {
+          aboutEl.innerHTML = formatRichText(r.about);
+          aboutSec.hidden = false;
+        } else {
+          aboutSec.hidden = true;
+        }
+
+        if (r.credits) {
+          creditsEl.innerHTML = formatRichText(r.credits);
+          creditsSec.hidden = false;
+        } else {
+          creditsSec.hidden = true;
+        }
+
+        if (r.tracks && r.tracks.length > 1) {
+          tracksEl.innerHTML = r.tracks.map((t, i) => `
+            <li>
+              <span class="track-num">${String(t.num || i + 1).padStart(2, "0")}</span>
+              <span>${esc(t.title)}</span>
+              <span class="track-dur">${esc(formatDuration(t.duration))}</span>
+            </li>
+          `).join("");
+          tracksSec.hidden = false;
+        } else {
+          tracksSec.hidden = true;
+        }
+
+        copyBtn.textContent = "Copy Link";
+        backdrop.classList.add("open");
+        document.body.classList.add("modal-open");
+        panel.scrollTop = 0;
+
+        if (pushHash && r.slug) {
+          history.replaceState(null, "", `#${r.slug}`);
+        }
+      }
+
+      function closeModal() {
+        backdrop.classList.remove("open");
+        document.body.classList.remove("modal-open");
+        playerShell.innerHTML = "";
+        currentIndex = -1;
+        if (window.location.hash) {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      }
+
+      document.getElementById("close-btn").addEventListener("click", closeModal);
+      document.getElementById("prev-btn").addEventListener("click", () => openModal(currentIndex - 1, true));
+      document.getElementById("next-btn").addEventListener("click", () => openModal(currentIndex + 1, true));
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) closeModal();
+      });
+
+      playLatestBtn.addEventListener("click", () => {
+        activeFilter = "all";
+        document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.filter === "all"));
+        renderGrid();
+        openModal(0, true);
+      });
+
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => { copyBtn.textContent = "Copy Link"; }, 1800);
+        } catch (_) {
+          copyBtn.textContent = "Copy failed";
+        }
+      });
+
+      document.querySelectorAll(".chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          activeFilter = chip.dataset.filter;
+          document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+          renderGrid();
+        });
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (!backdrop.classList.contains("open")) return;
+        if (e.key === "Escape") closeModal();
+        if (e.key === "ArrowLeft") openModal(currentIndex - 1, true);
+        if (e.key === "ArrowRight") openModal(currentIndex + 1, true);
+      });
+
+      initHero();
+      renderGrid();
+
+      // Direct deep-link support (#slug)
+      const initialHash = window.location.hash.replace(/^#/, "");
+      if (initialHash) {
+        const matchIdx = visibleReleases.findIndex((r) => r.slug === initialHash);
+        if (matchIdx >= 0) openModal(matchIdx, false);
+      }
+    })();
+  </script>
+</body>
 </html>
