@@ -1,1553 +1,1930 @@
 #!/usr/bin/env python3
-"""Static builder for the Creepy Christmas Bandcamp archive."""
+"""
+Config-driven static discography generator for webb.tj.
 
-from __future__ import annotations
+Usage:
+  python3 build.py                 # build using cached metadata/covers
+  python3 build.py --refresh       # re-fetch metadata & cover art
+  python3 build.py --check-links   # verify streaming URLs & print YouTube Music titles
+"""
 
 import argparse
 import colorsys
+import hashlib
+import html
 import json
-import math
 import re
-import time
-from email.utils import parsedate_to_datetime
-from io import BytesIO
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 
-import requests
-from bs4 import BeautifulSoup
-from PIL import Image, ImageDraw, ImageOps
+try:
+    from PIL import Image
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
 
 ROOT = Path(__file__).resolve().parent
-URLS_FILE = ROOT / "urls.txt"
-COLORS_MD = ROOT / "colors.md"
-DATA_DIR = ROOT / "data"
-OUT_JSON = DATA_DIR / "releases.json"
-ASSETS_DIR = ROOT / "assets"
-COVERS_DIR = ASSETS_DIR / "covers"
-OG_IMAGE_PATH = ASSETS_DIR / "og-collage.jpg"
-OUT_HTML = ROOT / "index.html"
+CONFIG_PATH = ROOT / "site.json"
+UA = (
+    "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro XL) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+)
 
-SITE_TITLE = "Creepy Christmas"
-DEFAULT_BASE_URL = "https://webb.tj"
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; CreepyChristmasStaticBuilder/1.0)"
+PLATFORM_ORDER = ["bandcamp", "spotify", "apple", "tidal", "youtube_music"]
+PLATFORM_LABELS = {
+    "bandcamp": "Bandcamp",
+    "spotify": "Spotify",
+    "apple": "Apple Music",
+    "tidal": "Tidal",
+    "youtube_music": "YouTube Music",
+    "instagram": "Instagram",
+    "threads": "Threads",
+    "facebook": "Facebook",
+    "twitter": "Twitter",
 }
-RESAMPLE_LANCZOS = getattr(Image, "Resampling", Image).LANCZOS
-QUANTIZE_MEDIANCUT = getattr(Image, "Quantize", Image).MEDIANCUT
+
+ICONS = {
+    "bandcamp": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 18.75 7.437 5.25H24l-7.438 13.5H0z"/></svg>',
+    "spotify": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8A10.2 10.2 0 1 0 22.2 12 10.2 10.2 0 0 0 12 1.8zm4.68 14.71a.64.64 0 0 1-.88.21c-2.4-1.47-5.43-1.8-9-.99a.64.64 0 1 1-.28-1.24c3.9-.89 7.25-.51 9.95 1.14a.64.64 0 0 1 .21.88zm1.25-2.78a.8.8 0 0 1-1.1.26c-2.75-1.69-6.95-2.18-10.2-1.19a.8.8 0 1 1-.46-1.53c3.72-1.13 8.35-.58 11.5 1.36a.8.8 0 0 1 .26 1.1zm.11-2.89C14.74 8.88 9.29 8.7 6.14 9.65a.96.96 0 1 1-.56-1.84c3.62-1.1 9.64-.89 13.44 1.37a.96.96 0 0 1-.98 1.66z"/></svg>',
+    "apple": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 3.2v12.1a3.25 3.25 0 1 1-1.6-2.8V7.6l-8.4 1.75v8.15a3.25 3.25 0 1 1-1.6-2.8V6.1a1.2 1.2 0 0 1 .96-1.18l9.2-1.92a1.2 1.2 0 0 1 1.44 1.18z"/></svg>',
+    "tidal": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 5.2 8.6 8.6 5.2 12 1.8 8.6zM12 5.2 15.4 8.6 12 12 8.6 8.6zM18.8 5.2 22.2 8.6 18.8 12 15.4 8.6zM12 12 15.4 15.4 12 18.8 8.6 15.4z"/></svg>',
+    "youtube_music": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 16a6 6 0 1 1 6-6 6 6 0 0 1-6 6zm-2-8.7v5.4L14.8 12 10 9.3z"/></svg>',
+    "instagram": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 2h9A5.5 5.5 0 0 1 22 7.5v9a5.5 5.5 0 0 1-5.5 5.5h-9A5.5 5.5 0 0 1 2 16.5v-9A5.5 5.5 0 0 1 7.5 2zm0 1.8A3.7 3.7 0 0 0 3.8 7.5v9a3.7 3.7 0 0 0 3.7 3.7h9a3.7 3.7 0 0 0 3.7-3.7v-9a3.7 3.7 0 0 0-3.7-3.7h-9zM12 7a5 5 0 1 1-5 5 5 5 0 0 1 5-5zm0 1.8A3.2 3.2 0 1 0 15.2 12 3.2 3.2 0 0 0 12 8.8zm5.3-3.05a1.2 1.2 0 1 1-1.2 1.2 1.2 1.2 0 0 1 1.2-1.2z"/></svg>',
+    "threads": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.2 2C6.9 2 3 5.7 3 12s3.9 10 9.3 10c4.1 0 6.8-1.9 7.8-4.7l-1.9-.7c-.8 2-2.8 3.4-5.9 3.4-4.2 0-7.2-2.9-7.2-8s3-8 7.1-8c3.6 0 6.2 2 6.8 5.2-1.3-.6-2.9-1-4.8-1-3.3 0-5.4 1.6-5.4 4.1 0 2.3 1.9 3.9 4.7 3.9 2.9 0 4.8-1.7 5.2-4.6 1.1.7 1.8 1.8 1.8 3.2 0 .5-.1 1-.2 1.4l1.9.6c.2-.6.3-1.3.3-2 0-2.5-1.3-4.6-3.6-5.8-.5-4.3-3.6-7.2-8.7-7.2zm1.3 12.3c-1.8 0-2.9-.8-2.9-2 0-1.4 1.4-2.2 3.6-2.2 1.6 0 2.9.3 4 .8-.3 2.2-1.8 3.4-4.7 3.4z"/></svg>',
+    "facebook": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 22v-8.8h3l.45-3.4h-3.45V7.63c0-.98.28-1.65 1.7-1.65h1.8V2.92A24.5 24.5 0 0 0 14.37 2.8c-2.6 0-4.37 1.58-4.37 4.48V9.8H7v3.4h3V22h3.5z"/></svg>',
+    "twitter": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.16 5.64a8.2 8.2 0 0 1-2.36.65 4.12 4.12 0 0 0 1.8-2.27 8.24 8.24 0 0 1-2.6 1 4.11 4.11 0 0 0-7 3.74 11.65 11.65 0 0 1-8.46-4.29 4.11 4.11 0 0 0 1.27 5.48 4.07 4.07 0 0 1-1.86-.51v.05a4.11 4.11 0 0 0 3.3 4.03 4.1 4.1 0 0 1-1.86.07 4.11 4.11 0 0 0 3.84 2.85A8.24 8.24 0 0 1 2 18.29a11.62 11.62 0 0 0 6.29 1.84c7.55 0 11.68-6.25 11.68-11.67 0-.18 0-.35-.01-.53a8.35 8.35 0 0 0 2.2-2.29z"/></svg>',
+}
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+class MetaExtractor(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.meta = {}
+        self.ld_json = []
+        self._in_ld = False
+        self._in_title = False
+        self._buf = []
+        self.title = ""
 
-def slugify(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "release"
+    def handle_starttag(self, tag, attrs):
+        d = {k.lower(): (v or "") for k, v in attrs}
+        if tag == "meta":
+            key = d.get("property") or d.get("name")
+            if key and d.get("content"):
+                self.meta[key.lower()] = d["content"]
+        elif tag == "script" and "ld+json" in d.get("type", "").lower():
+            self._in_ld = True
+            self._buf = []
+        elif tag == "title":
+            self._in_title = True
+            self._buf = []
+
+    def handle_data(self, data):
+        if self._in_ld or self._in_title:
+            self._buf.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._in_ld:
+            raw = "".join(self._buf).strip()
+            if raw:
+                self.ld_json.append(raw)
+            self._in_ld = False
+        elif tag == "title" and self._in_title:
+            self.title = "".join(self._buf).strip()
+            self._in_title = False
 
 
-def normalize_hex(value: str, fallback: str = "#d94f56") -> str:
-    s = value.strip().lstrip("#")
-    if re.fullmatch(r"[0-9a-fA-F]{3}", s):
-        s = "".join(ch * 2 for ch in s)
-    if re.fullmatch(r"[0-9a-fA-F]{6}", s):
-        return f"#{s.lower()}"
-    return fallback
+def clean_url(platform, url):
+    if not url:
+        return url
+    url = url.strip()
+    if url.lower().startswith("http://") or url.lower().startswith("https://"):
+        scheme_end = url.index("://")
+        url = url[:scheme_end].lower() + url[scheme_end:]
+    if platform == "apple":
+        url = re.sub(r"^(https://music\.apple\.com)/[a-z]{2}/", r"\1/", url, flags=re.I)
+        parsed = urllib.parse.urlparse(url)
+        url = urllib.parse.urlunparse((parsed.scheme, parsed.netloc, parsed.path, "", "", ""))
+    return url
 
 
-def rgb_to_hex(rgb: tuple[int, int, int]) -> str:
-    return "#{:02x}{:02x}{:02x}".format(*rgb)
+def fetch_bytes(url, timeout=20):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read(), resp.geturl(), resp.headers.get("Content-Type", "")
 
 
-def hex_to_hls(hx: str) -> tuple[float, float, float]:
-    s = normalize_hex(hx).lstrip("#")
-    r, g, b = (int(s[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
-    return colorsys.rgb_to_hls(r, g, b)
+def fetch_text(url, timeout=20):
+    raw, final_url, _ = fetch_bytes(url, timeout=timeout)
+    return raw.decode("utf-8", errors="replace"), final_url
 
 
-def hue_distance(h1: float, h2: float) -> float:
-    d = abs(h1 - h2) % 1.0
-    return min(d, 1.0 - d)
+def fetch_apple_cover(apple_url):
+    match = re.search(r"/(\d+)(?:\?|$)", apple_url or "")
+    if not match:
+        return None
+    item_id = match.group(1)
+    api_url = f"https://itunes.apple.com/lookup?id={item_id}"
+    try:
+        raw, _ = fetch_text(api_url)
+        data = json.loads(raw)
+        results = data.get("results") or []
+        if results and results[0].get("artworkUrl100"):
+            return results[0]["artworkUrl100"].replace("100x100bb", "1000x1000bb")
+    except Exception as exc:
+        print(f"  [warn] Apple lookup failed for {item_id}: {exc}")
+    return None
 
 
-def parse_date_info(date_str: str | None) -> tuple[int | None, float]:
+def fetch_og_image(url):
+    if not url:
+        return None
+    try:
+        page, _ = fetch_text(url)
+        parser = MetaExtractor()
+        parser.feed(page)
+        return parser.meta.get("og:image")
+    except Exception as exc:
+        print(f"  [warn] og:image fetch failed for {url}: {exc}")
+        return None
+
+
+def parse_year(date_str):
     if not date_str:
-        return None, 0.0
-    try:
-        dt = parsedate_to_datetime(date_str)
-        return dt.year, dt.timestamp()
-    except Exception:
-        m = re.search(r"\b(19|20)\d{2}\b", date_str)
-        yr = int(m.group(0)) if m else None
-        return yr, float(yr or 0) * 31536000.0
+        return ""
+    m = re.search(r"\b(19|20)\d{2}\b", str(date_str))
+    return m.group(0) if m else ""
 
 
-def clean_md_cell(text: str) -> str:
-    return text.replace("|", "/").replace("\n", " ").strip()
-
-
-# ---------------------------------------------------------------------------
-# Color extraction & colors.md sync
-# ---------------------------------------------------------------------------
-
-def extract_palette(img_path: Path) -> tuple[str, str]:
-    """Return (accent_hex, glow_hex) pulled from cover art for a dark UI."""
-    try:
-        img = Image.open(img_path).convert("RGB").resize((96, 96))
-    except Exception:
-        return "#d94f56", "#3d5a80"
-
-    quant = img.quantize(colors=16, method=QUANTIZE_MEDIANCUT).convert("RGB")
-    raw_colors = quant.getcolors(96 * 96) or []
-
-    scored: list[tuple[float, float, float, float]] = []
-    for count, (r, g, b) in raw_colors:
-        h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
-        if 0.12 <= l <= 0.88 and s >= 0.18:
-            weight = count * (s ** 1.35)
-            scored.append((weight, h, l, s))
-
-    scored.sort(key=lambda item: item[0], reverse=True)
-
-    if not scored:
-        # Monochrome / grayscale cover fallback (moody ice blue + slate)
-        return "#b8c7d9", "#4f5d75"
-
-    _, h1, l1, s1 = scored[0]
-    accent_l = min(max(l1, 0.57), 0.72)
-    accent_s = min(max(s1, 0.48), 0.88)
-    ar, ag, ab = colorsys.hls_to_rgb(h1, accent_l, accent_s)
-    accent_hex = rgb_to_hex((int(ar * 255), int(ag * 255), int(ab * 255)))
-
-    # Pick a distinct secondary hue for the ambient backdrop glow
-    glow_choice = None
-    for _, h, l, s in scored[1:]:
-        if hue_distance(h1, h) >= 0.08 and s >= 0.22:
-            glow_choice = (h, l, s)
-            break
-
-    if glow_choice:
-        h2, l2, s2 = glow_choice
-        glow_l = min(max(l2, 0.36), 0.52)
-        glow_s = min(max(s2, 0.42), 0.85)
-    else:
-        h2 = (h1 + 0.08) % 1.0
-        glow_l = 0.40
-        glow_s = min(max(accent_s * 0.85, 0.35), 0.8)
-
-    gr, gg, gb = colorsys.hls_to_rgb(h2, glow_l, glow_s)
-    glow_hex = rgb_to_hex((int(gr * 255), int(gg * 255), int(gb * 255)))
-
-    return accent_hex, glow_hex
-
-
-def read_colors_md(path: Path) -> dict[str, tuple[str, str]]:
-    """Parse | Title | Accent | Glow | URL | rows from colors.md."""
-    overrides: dict[str, tuple[str, str]] = {}
-    if not path.exists():
-        return overrides
-
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line.startswith("|"):
-            continue
-        cells = [c.strip() for c in line.strip("|").split("|")]
-        if len(cells) < 4:
-            continue
-        title_cell, accent_cell, glow_cell, url_cell = cells[:4]
-        if (
-            url_cell.lower() in {"url", ""}
-            or set(url_cell.replace("-", "").replace(":", "").strip()) == set()
-            or title_cell.lower() == "release"
-        ):
-            continue
-        if not url_cell.startswith("http"):
-            continue
-        accent = normalize_hex(accent_cell)
-        glow = normalize_hex(glow_cell, fallback=accent)
-        overrides[url_cell.rstrip("/")] = (accent, glow)
-    return overrides
-
-
-def write_colors_md(path: Path, releases: list[dict]) -> None:
-    lines = [
-        f"# {SITE_TITLE} Colors",
-        "",
-        "Edit any **Accent** or **Glow** hex code below and re-run `python3 build.py`.",
-        "Your edits are preserved on future runs. Pass `--regen-colors` to reset all rows from cover art.",
-        "",
-        "- **Accent**: Buttons, active borders, and the Bandcamp player highlight color.",
-        "- **Glow**: Soft blurred ambient backdrop tint behind the cover and modal.",
-        "",
-        "| Release | Accent | Glow | URL |",
-        "| --- | --- | --- | --- |",
-    ]
-    for r in releases:
-        label = clean_md_cell(f"{r['title']} ({r['year']})" if r.get("year") else r["title"])
-        lines.append(f"| {label} | `{r['accent']}` | `{r['glow']}` | {r['url']} |")
-    lines.append("")
-    path.write_text("\n".join(lines), encoding="utf-8")
-
-
-# ---------------------------------------------------------------------------
-# Bandcamp scraping
-# ---------------------------------------------------------------------------
-
-def fetch_release(url: str) -> dict:
-    resp = requests.get(url, headers=HEADERS, timeout=25)
-    resp.raise_for_status()
-    soup = BeautifulSoup(resp.text, "html.parser")
-
-    tralbum_tag = soup.find("script", attrs={"data-tralbum": True})
-    if not tralbum_tag:
-        raise ValueError(f"Could not find data-tralbum metadata on {url}")
-
-    tralbum = json.loads(tralbum_tag["data-tralbum"])
-    current = tralbum.get("current") or {}
-
-    item_type = tralbum.get("item_type") or ("track" if "/track/" in url else "album")
-    item_id = tralbum["id"]
-    canonical_url = (tralbum.get("url") or url).rstrip("/")
-    url_tail = canonical_url.split("/")[-1]
-    slug = slugify(f"{url_tail}-{item_id}")
-
-    title = (current.get("title") or "").strip()
-    artist = (tralbum.get("artist") or "").strip()
-    if not artist:
-        artist_el = soup.select_one("#name-section h3 a")
-        if artist_el:
-            artist = artist_el.get_text(strip=True)
-
-    release_date = (
-        current.get("release_date")
-        or tralbum.get("album_release_date")
-        or current.get("publish_date")
-    )
-    year, sort_ts = parse_date_info(release_date)
-
-    about = (current.get("about") or "").replace("\r\n", "\n").strip()
-    credits = (current.get("credits") or "").replace("\r\n", "\n").strip()
-
-    tags = []
-    seen_tags = set()
-    for a in soup.select("a.tag"):
-        t = a.get_text(strip=True)
-        if t and t.lower() not in seen_tags:
-            seen_tags.add(t.lower())
-            tags.append(t)
-
-    # Cover image
-    cover_url = None
-    og_img = soup.find("meta", property="og:image")
-    if og_img and og_img.get("content"):
-        cover_url = og_img["content"]
-    if not cover_url:
-        popup = soup.select_one("a.popupImage")
-        if popup and popup.get("href"):
-            cover_url = popup["href"]
-    if not cover_url:
-        art_img = soup.select_one("#tralbumArt img")
-        if art_img and art_img.get("src"):
-            cover_url = art_img["src"]
-
-    local_cover = ""
-    if cover_url:
-        img_resp = requests.get(cover_url, headers=HEADERS, timeout=25)
-        img_resp.raise_for_status()
-        img = Image.open(BytesIO(img_resp.content)).convert("RGB")
-        img.thumbnail((720, 720), RESAMPLE_LANCZOS)
-        COVERS_DIR.mkdir(parents=True, exist_ok=True)
-        cover_filename = f"{item_type}-{item_id}-{slugify(url_tail)}.jpg"
-        out_path = COVERS_DIR / cover_filename
-        img.save(out_path, "JPEG", quality=85, optimize=True)
-        local_cover = f"assets/covers/{cover_filename}"
-
-    tracks = []
-    for t in tralbum.get("trackinfo") or []:
-        tracks.append(
-            {
-                "num": t.get("track_num"),
-                "title": (t.get("title") or "").strip(),
-                "duration": t.get("duration") or 0,
-            }
-        )
-
-    return {
-        "id": item_id,
-        "slug": slug,
-        "item_type": item_type,
-        "url": canonical_url,
-        "title": title or url_tail,
-        "artist": artist,
-        "release_date": release_date or "",
-        "year": year,
-        "sort_ts": sort_ts,
-        "about": about,
-        "credits": credits,
-        "tags": tags[:6],
-        "cover": local_cover,
-        "cover_remote": cover_url or "",
-        "tracks": tracks,
-        "accent": "#d94f56",
-        "glow": "#3d5a80",
+def scrape_bandcamp(bc_url):
+    info = {
+        "title": "",
+        "artist": "TJ Webb",
+        "date": "",
+        "year": "",
+        "release_type": "Release",
+        "cover_url": "",
+        "embed_type": "",
+        "embed_id": "",
+        "track_count": 0,
     }
+    raw_html, _ = fetch_text(bc_url)
+    parser = MetaExtractor()
+    parser.feed(raw_html)
 
-
-# ---------------------------------------------------------------------------
-# Open Graph collage (1200x630 for Facebook / Discord / iMessage previews)
-# ---------------------------------------------------------------------------
-
-def build_og_collage(releases: list[dict], out_path: Path) -> bool:
-    cover_paths = [ROOT / r["cover"] for r in releases if r.get("cover") and (ROOT / r["cover"]).exists()]
-    if not cover_paths:
-        return False
-
-    W, H = 1200, 630
-    canvas = Image.new("RGB", (W, H), (10, 11, 15))
-
-    n = len(cover_paths)
-    if n == 1:
-        cols, rows = 1, 1
-    elif n == 2:
-        cols, rows = 2, 1
-    elif n <= 4:
-        cols, rows = 2, 2
-    elif n <= 6:
-        cols, rows = 3, 2
-    elif n <= 8:
-        cols, rows = 4, 2
-    else:
-        cols, rows = 4, 3
-
-    selected = cover_paths[: cols * rows]
-    gap = 8
-    tile_w = math.ceil((W - gap * (cols + 1)) / cols)
-    tile_h = math.ceil((H - gap * (rows + 1)) / rows)
-
-    for idx, cp in enumerate(selected):
-        row = idx // cols
-        col = idx % cols
-        x = gap + col * (tile_w + gap)
-        y = gap + row * (tile_h + gap)
+    bc_props = parser.meta.get("bc-page-properties")
+    if bc_props:
         try:
-            tile = Image.open(cp).convert("RGB")
-            fitted = ImageOps.fit(tile, (tile_w, tile_h), method=RESAMPLE_LANCZOS)
-            canvas.paste(fitted, (x, y))
+            props = json.loads(bc_props)
+            item_type = props.get("item_type")
+            item_id = props.get("item_id")
+            if item_type in ("a", "t") and item_id:
+                info["embed_type"] = "album" if item_type == "a" else "track"
+                info["embed_id"] = str(item_id)
+        except Exception:
+            pass
+
+    if not info["embed_id"]:
+        og_video = parser.meta.get("og:video", "")
+        m = re.search(r"/(album|track)=(\d+)", og_video)
+        if m:
+            info["embed_type"] = m.group(1)
+            info["embed_id"] = m.group(2)
+
+    for block in parser.ld_json:
+        try:
+            ld = json.loads(block)
         except Exception:
             continue
+        if isinstance(ld, dict) and ld.get("@type") in ("MusicAlbum", "MusicRecording"):
+            info["title"] = str(ld.get("name") or info["title"]).strip()
+            by_artist = ld.get("byArtist")
+            if isinstance(by_artist, dict) and by_artist.get("name"):
+                info["artist"] = str(by_artist["name"]).strip()
+            if ld.get("datePublished"):
+                info["date"] = str(ld["datePublished"]).strip()
+                info["year"] = parse_year(info["date"])
+            if ld.get("image"):
+                info["cover_url"] = str(ld["image"]).strip()
+            tracks = ld.get("numTracks")
+            if isinstance(tracks, int):
+                info["track_count"] = tracks
+            elif isinstance(ld.get("track"), dict):
+                info["track_count"] = int(ld["track"].get("numberOfItems") or 0)
+            if ld.get("@type") == "MusicRecording" or "/track/" in bc_url:
+                info["release_type"] = "Single"
+                info["track_count"] = max(info["track_count"], 1)
+            elif info["track_count"] == 1:
+                info["release_type"] = "Single"
+            elif 2 <= info["track_count"] <= 6:
+                info["release_type"] = "EP"
+            else:
+                info["release_type"] = "Album"
+            break
 
-    # Subtle dark edge vignette so the collage feels cohesive
-    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-    for border in range(0, 70, 5):
-        alpha = int(55 * (1 - border / 70))
-        draw.rectangle([border, border, W - border, H - border], outline=(10, 11, 15, alpha), width=5)
-    combined = Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
+    if not info["title"]:
+        og_title = parser.meta.get("og:title", "")
+        info["title"] = re.sub(r", by .*$", "", og_title).strip() or bc_url.rstrip("/").split("/")[-1]
+    if not info["cover_url"]:
+        info["cover_url"] = parser.meta.get("og:image", "")
+    if not info["year"]:
+        info["year"] = parse_year(parser.meta.get("description", ""))
+    if info["release_type"] == "Release":
+        info["release_type"] = "Single" if "/track/" in bc_url else "Album"
+    return info
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    combined.save(out_path, "JPEG", quality=86, optimize=True)
-    return True
+
+def extract_palette(image_path, mode="dark"):
+    default = "#a3a3a8" if mode == "dark" else "#1f4fa3"
+    if not HAS_PIL or not image_path or not Path(image_path).exists():
+        return default, "#26262b" if mode == "dark" else "#f5f5f2", True
+    try:
+        img = Image.open(image_path).convert("RGB").resize((64, 64))
+        pixels = list(img.getdata())
+    except Exception:
+        return default, "#26262b" if mode == "dark" else "#f5f5f2", True
+
+    buckets = {}
+    for r, g, b in pixels:
+        h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+        if v < 0.14 or v > 0.92 or s < 0.18:
+            continue
+        bucket = int(h * 24) % 24
+        weight = s * (1.0 - abs(v - 0.55))
+        entry = buckets.get(bucket, [0.0, 0.0, 0.0, 0.0])
+        entry[0] += weight
+        entry[1] += r * weight
+        entry[2] += g * weight
+        entry[3] += b * weight
+        buckets[bucket] = entry
+
+    total_pixels = len(pixels)
+    colored_weight = sum(x[0] for x in buckets.values())
+    if not buckets or colored_weight < total_pixels * 0.006:
+        return default, "#26262b" if mode == "dark" else "#f5f5f2", True
+
+    best = max(buckets.values(), key=lambda x: x[0])
+    r = best[1] / best[0] / 255.0
+    g = best[2] / best[0] / 255.0
+    b = best[3] / best[0] / 255.0
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+
+    if mode == "paper":
+        accent_rgb = colorsys.hsv_to_rgb(h, max(0.45, min(0.82, s)), max(0.32, min(0.58, v)))
+        glow_rgb = colorsys.hsv_to_rgb(h, min(0.35, s * 0.5), 0.92)
+    else:
+        accent_rgb = colorsys.hsv_to_rgb(h, max(0.38, min(0.78, s)), max(0.68, min(0.92, v)))
+        glow_rgb = colorsys.hsv_to_rgb(h, max(0.32, min(0.68, s)), 0.28)
+
+    def to_hex(rgb):
+        return "#{:02x}{:02x}{:02x}".format(
+            int(round(rgb[0] * 255)),
+            int(round(rgb[1] * 255)),
+            int(round(rgb[2] * 255)),
+        )
+
+    return to_hex(accent_rgb), to_hex(glow_rgb), False
 
 
-# ---------------------------------------------------------------------------
-# HTML generator (relative asset paths, embedded JSON for file:// preview)
-# ---------------------------------------------------------------------------
+def download_cover(url, dest_path):
+    data, _, _ = fetch_bytes(url)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    dest_path.write_bytes(data)
 
-HTML_TEMPLATE = r"""<!DOCTYPE html>
+
+def load_urls_file(path):
+    if not path.exists():
+        print(f"  [warn] urls file not found: {path}")
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        out.append(s)
+    return out
+
+
+def normalize_date_sort(date_str, year):
+    if date_str:
+        for fmt in ("%d %b %Y %H:%M:%S %Z", "%Y-%m-%d", "%Y-%m-%dT%H:%M:%SZ"):
+            try:
+                return datetime.strptime(date_str, fmt).strftime("%Y-%m-%d")
+            except ValueError:
+                pass
+    return f"{year}-01-01" if year else "0000-00-00"
+
+
+def check_links(releases):
+    print("\nChecking streaming links (titles & status):")
+    for key, rel in releases.items():
+        title = rel.get("title", key)
+        print(f"\n• {title} ({key})")
+        for plat in PLATFORM_ORDER:
+            url = rel.get("links", {}).get(plat)
+            if not url:
+                continue
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    status = resp.status
+                    note = ""
+                    if plat in ("youtube_music", "spotify", "apple", "tidal"):
+                        body = resp.read(200_000).decode("utf-8", errors="replace")
+                        p = MetaExtractor()
+                        p.feed(body)
+                        page_title = p.meta.get("og:title") or p.title
+                        if page_title:
+                            note = f' -> "{page_title[:70]}"'
+                    print(f"  [{status}] {plat}: {url}{note}")
+            except urllib.error.HTTPError as exc:
+                print(f"  [{exc.code}] {plat}: {url}  <-- CHECK")
+            except Exception as exc:
+                print(f"  [ERR] {plat}: {url} ({exc})")
+
+
+def build_css():
+    return """
+:root {
+  --bg: #0b0b0d;
+  --surface: #131317;
+  --surface-elev: #1b1b21;
+  --ink: #f0f0f2;
+  --muted: #9a9aa4;
+  --line: rgba(255, 255, 255, 0.12);
+  --accent: #b8b8c0;
+  --glow: rgba(184, 184, 192, 0.14);
+  --cover-border: rgba(255, 255, 255, 0.08);
+  --cover-filter: none;
+  --shadow: 0 18px 46px rgba(0, 0, 0, 0.52);
+  --radius: 6px;
+}
+
+body.theme-paper {
+  --bg: #f5f5f2;
+  --surface: #ffffff;
+  --surface-elev: #ecece6;
+  --ink: #141414;
+  --muted: #5b5b5e;
+  --line: rgba(20, 20, 20, 0.15);
+  --cover-border: rgba(20, 20, 20, 0.14);
+  --shadow: 0 14px 34px rgba(20, 20, 20, 0.09);
+}
+
+body.theme-mono {
+  --bg: #0a0a0b;
+  --surface: #121214;
+  --surface-elev: #1b1b1e;
+  --ink: #efefef;
+  --muted: #96969a;
+  --line: rgba(255, 255, 255, 0.14);
+  --accent: #d4d4d8;
+  --glow: rgba(220, 220, 225, 0.1);
+  --cover-filter: grayscale(100%);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background-image: radial-gradient(circle at 50% 38%, var(--glow) 0%, transparent 58%);
+  background-attachment: fixed;
+}
+
+a { color: inherit; }
+
+/* Header */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px clamp(16px, 4vw, 36px);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+.brand {
+  text-decoration: none;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.header-title {
+  font-size: 0.85rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 14px;
+}
+
+.menu-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+  white-space: nowrap;
+}
+
+.menu-btn:hover,
+.menu-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
+
+/* Slide-out Drawer */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.56);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.drawer-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 70;
+  width: min(320px, 86vw);
+  height: 100vh;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  padding: 20px 22px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transform: translateX(100%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow-y: auto;
+}
+
+.drawer.open { transform: translateX(0); }
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.drawer-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.drawer-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+.drawer-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 18px 0;
+}
+
+.drawer-nav a {
+  text-decoration: none;
+  padding: 9px 10px;
+  border-radius: var(--radius);
+  font-size: 0.98rem;
+  line-height: 1.3;
+  color: var(--ink);
+  opacity: 0.82;
+  transition: background 0.18s, color 0.18s, opacity 0.18s;
+}
+
+.drawer-nav a:hover,
+.drawer-nav a:focus-visible {
+  background: var(--surface-elev);
+  color: var(--accent);
+  opacity: 1;
+  outline: none;
+}
+
+.drawer-nav a[aria-current="page"] {
+  opacity: 1;
+  color: var(--accent);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.drawer-links {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drawer-group-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+/* Main */
+.page-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) clamp(16px, 4vw, 36px) clamp(36px, 5vw, 64px);
+  display: flex;
+  flex-direction: column;
+}
+
+.page-heading {
+  text-align: center;
+  margin: 0 0 clamp(22px, 3vw, 36px);
+}
+
+.page-heading h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.8vw, 2.1rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+/* Shared card sleeve */
+.sleeve-btn {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+}
+
+.sleeve-art-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface-elev);
+  border: 1px solid var(--cover-border);
+  box-shadow: var(--shadow);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s, box-shadow 0.28s;
+}
+
+.sleeve-art-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: var(--cover-filter);
+}
+
+.sleeve-btn:hover .sleeve-art-wrap,
+.sleeve-btn:focus-visible .sleeve-art-wrap {
+  transform: translateY(-4px) scale(1.015);
+  border-color: var(--accent);
+}
+
+.sleeve-btn:focus-visible { outline: none; }
+
+.sleeve-meta {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.sleeve-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.sleeve-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+}
+
+/* Orbit layout */
+.orbit-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.orbit-stage {
+  position: relative;
+  width: 100%;
+  min-height: clamp(520px, 72vh, 740px);
+}
+
+.orbit-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.orbit-lines line {
+  stroke: var(--accent);
+  stroke-opacity: 0.28;
+  stroke-width: 1;
+}
+
+.orbit-node {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  will-change: transform;
+}
+
+.orbit-hub {
+  left: 50%;
+  top: 50%;
+  width: clamp(196px, min(22vw, 33vh), 295px);
+  z-index: 3;
+}
+
+.orbit-hub .sleeve-title {
+  font-size: 1.08rem;
+}
+
+.orbit-sat {
+  width: clamp(104px, min(11.5vw, 17vh), 148px);
+}
+
+.orbit-sat .sleeve-title {
+  font-size: 0.8rem;
+}
+
+.orbit-sat .sleeve-sub {
+  font-size: 0.7rem;
+}
+
+.orbit-drift {
+  animation: drift var(--drift-dur, 11s) ease-in-out var(--drift-delay, 0s) infinite alternate;
+}
+
+.orbit-stage.solo {
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(8px, 2vh, 24px) 0;
+}
+
+.orbit-stage.solo .orbit-hub {
+  position: relative;
+  left: auto;
+  top: auto;
+  transform: none;
+  width: clamp(280px, min(86vw, 56vh), 500px);
+}
+
+.orbit-stage.solo .sleeve-title {
+  font-size: clamp(1.12rem, 2.2vw, 1.38rem);
+}
+
+.orbit-stage.solo .sleeve-sub {
+  font-size: 0.84rem;
+}
+
+@keyframes drift {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(var(--dx, 5px), var(--dy, -6px)); }
+  100% { transform: translate(calc(var(--dx, 5px) * -0.7), calc(var(--dy, -6px) * 0.8)); }
+}
+
+/* Showcase layout */
+.showcase-grid {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  gap: clamp(24px, 4vw, 48px);
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  max-width: 1020px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.showcase-grid .sleeve-title {
+  font-size: 1rem;
+}
+
+/* Grid layout */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 26px;
+}
+
+.filter-chip {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
+}
+
+.filter-chip:hover,
+.filter-chip.active {
+  color: var(--ink);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.release-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: clamp(18px, 2.8vw, 30px);
+}
+
+.release-grid .hidden { display: none; }
+
+/* Icon rows */
+.icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
+}
+
+.icon-link svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.icon-link:hover,
+.icon-link:focus-visible {
+  color: var(--accent);
+  border-color: var(--line);
+  background: var(--surface-elev);
+  outline: none;
+}
+
+/* Footer */
+.site-footer {
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  padding: 16px clamp(16px, 4vw, 36px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.footer-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.footer-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+/* Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-backdrop.open { display: flex; }
+
+.modal {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 26px 80px rgba(0, 0, 0, 0.55);
+}
+
+.modal-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.modal-sub {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.modal-close {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.modal-close:hover { border-color: var(--accent); color: var(--accent); }
+
+.modal-player {
+  width: 100%;
+  margin-bottom: 16px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface-elev);
+}
+
+.modal-player iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+
+.modal-art-fallback {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-width: 320px;
+  margin: 0 auto;
+  display: block;
+  object-fit: cover;
+  filter: var(--cover-filter);
+}
+
+.modal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.plat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  transition: border-color 0.18s, color 0.18s, background 0.18s;
+}
+
+.plat-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+.plat-btn:hover,
+.plat-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  outline: none;
+}
+
+.modal-util {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.copy-link-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+  padding: 4px 2px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.copy-link-btn:hover { color: var(--accent); }
+
+/* Mobile compact constellation + responsive grids */
+@media (max-width: 760px) {
+  .header-title { display: none; }
+
+  .orbit-lines { display: none; }
+
+  .orbit-stage:not(.solo) {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    padding: 8px 0 18px;
+  }
+
+  .orbit-stage:not(.solo) .orbit-node {
+    position: relative;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+  }
+
+  .orbit-stage:not(.solo) .orbit-hub {
+    width: min(70vw, 260px);
+  }
+
+  .orbit-sat-tray {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px 14px;
+  }
+
+  .orbit-stage:not(.solo) .orbit-sat {
+    width: clamp(92px, 28vw, 128px);
+  }
+
+  .showcase-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .release-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .site-footer {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .showcase-grid {
+    grid-template-columns: 1fr;
+    max-width: 300px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-drift { animation: none; }
+  .sleeve-art-wrap, .drawer, .drawer-backdrop { transition: none; }
+}
+""".strip() + "\n"
+
+
+def build_js():
+    return r"""
+(() => {
+  const dataEl = document.getElementById("page-data");
+  const pageData = dataEl ? JSON.parse(dataEl.textContent) : { releases: {}, icons: {}, labels: {}, order: [] };
+  const RELEASES = pageData.releases || {};
+  const ICONS = pageData.icons || {};
+  const LABELS = pageData.labels || {};
+  const ORDER = pageData.order || [];
+  const IS_PAPER = document.body.classList.contains("theme-paper");
+  const ACCENT = (pageData.accent || "b8b8c0").replace("#", "");
+  const BGCOL = IS_PAPER ? "f5f5f2" : "131317";
+
+  // Drawer
+  const menuBtn = document.querySelector(".menu-btn");
+  const drawer = document.querySelector(".drawer");
+  const drawerBg = document.querySelector(".drawer-backdrop");
+  const drawerClose = document.querySelector(".drawer-close");
+
+  function setDrawer(open) {
+    if (!drawer) return;
+    drawer.classList.toggle("open", open);
+    drawerBg.classList.toggle("open", open);
+    drawer.setAttribute("aria-hidden", open ? "false" : "true");
+    if (menuBtn) menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && drawerClose) drawerClose.focus();
+    else if (!open && menuBtn) menuBtn.focus();
+  }
+
+  if (menuBtn) menuBtn.addEventListener("click", () => setDrawer(true));
+  if (drawerClose) drawerClose.addEventListener("click", () => setDrawer(false));
+  if (drawerBg) drawerBg.addEventListener("click", () => setDrawer(false));
+
+  // Filter chips (grid layout)
+  const chips = document.querySelectorAll(".filter-chip");
+  const gridItems = document.querySelectorAll(".release-grid [data-kind]");
+  chips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      chips.forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      const filter = chip.dataset.filter;
+      gridItems.forEach((item) => {
+        const show = filter === "all" || item.dataset.kind === filter;
+        item.classList.toggle("hidden", !show);
+      });
+    });
+  });
+
+  // Orbit layout + dynamic SVG tethers + subtle pointer parallax
+  const stage = document.querySelector(".orbit-stage");
+  if (stage && !stage.classList.contains("solo")) {
+    const svg = stage.querySelector(".orbit-lines");
+    const hub = stage.querySelector(".orbit-hub");
+    const sats = Array.from(stage.querySelectorAll(".orbit-sat"));
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isDesktop = () => window.matchMedia("(min-width: 761px)").matches;
+    let pointerX = 0;
+    let pointerY = 0;
+
+    const lines = sats.map(() => {
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      svg.appendChild(line);
+      return line;
+    });
+
+    let chosenLayout = null;
+
+    function rayBoxDist(rad, hw, hh) {
+      const c = Math.abs(Math.cos(rad));
+      const s = Math.abs(Math.sin(rad));
+      const tx = c > 1e-6 ? hw / c : 1e9;
+      const ty = s > 1e-6 ? hh / s : 1e9;
+      return Math.min(tx, ty);
+    }
+
+    function rectsOverlap(a, b, pad) {
+      return !(a.r + pad < b.l || a.l - pad > b.r || a.b + pad < b.t || a.t - pad > b.b);
+    }
+
+    function circularDist(a, b) {
+      const d = Math.abs(a - b) % 360;
+      return Math.min(d, 360 - d);
+    }
+
+    function measureOrbitBoxes(stageRect) {
+      const hubRect = hub.getBoundingClientRect();
+      const hubW = hubRect.width || 240;
+      const hubH = hubRect.height || 290;
+      const satSizes = sats.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { w: r.width || 130, h: r.height || 175 };
+      });
+      return { W: stageRect.width, H: stageRect.height, hubW, hubH, satSizes };
+    }
+
+    function tryPos(angleDeg, extra, boxes, satSize, margin) {
+      const cx = boxes.W / 2;
+      const cy = boxes.H / 2;
+      const rad = (angleDeg * Math.PI) / 180;
+      const maxRx = Math.max(1, cx - satSize.w / 2 - 12);
+      const maxRy = Math.max(1, cy - satSize.h / 2 - 12);
+      const minR =
+        rayBoxDist(rad, boxes.hubW / 2, boxes.hubH / 2) +
+        rayBoxDist(rad, satSize.w / 2, satSize.h / 2) +
+        margin;
+      const maxR = rayBoxDist(rad, maxRx, maxRy);
+      if (maxR < minR) return null;
+      const r = minR + extra * (maxR - minR);
+      return { x: cx + Math.cos(rad) * r, y: cy + Math.sin(rad) * r };
+    }
+
+    function toRect(pos, satSize) {
+      return {
+        l: pos.x - satSize.w / 2,
+        r: pos.x + satSize.w / 2,
+        t: pos.y - satSize.h / 2,
+        b: pos.y + satSize.h / 2,
+      };
+    }
+
+    function chooseRandomLayout(boxes) {
+      const count = sats.length;
+      const cx = boxes.W / 2;
+      const cy = boxes.H / 2;
+      const hubRect = {
+        l: cx - boxes.hubW / 2,
+        r: cx + boxes.hubW / 2,
+        t: cy - boxes.hubH / 2,
+        b: cy + boxes.hubH / 2,
+      };
+      const margin = 26;
+
+      if (count === 2) {
+        const valid0 = [];
+        for (let deg = 0; deg < 360; deg += 5) {
+          if (tryPos(deg, 0, boxes, boxes.satSizes[0], margin)) valid0.push(deg);
+        }
+        const valid1 = [];
+        for (let deg = 0; deg < 360; deg += 5) {
+          if (tryPos(deg, 0, boxes, boxes.satSizes[1], margin)) valid1.push(deg);
+        }
+        for (let attempt = 0; attempt < 80; attempt++) {
+          if (!valid0.length || !valid1.length) break;
+          const a0 = valid0[Math.floor(Math.random() * valid0.length)];
+          const peers = valid1.filter((deg) => {
+            const d = circularDist(deg, a0);
+            return d >= 75 && d <= 155;
+          });
+          if (!peers.length) continue;
+          const a1 = peers[Math.floor(Math.random() * peers.length)];
+          const e0 = 0.1 + Math.random() * 0.45;
+          const e1 = 0.1 + Math.random() * 0.45;
+          const p0 = tryPos(a0, e0, boxes, boxes.satSizes[0], margin);
+          const p1 = tryPos(a1, e1, boxes, boxes.satSizes[1], margin);
+          if (!p0 || !p1) continue;
+          const r0 = toRect(p0, boxes.satSizes[0]);
+          const r1 = toRect(p1, boxes.satSizes[1]);
+          if (
+            !rectsOverlap(hubRect, r0, 10) &&
+            !rectsOverlap(hubRect, r1, 10) &&
+            !rectsOverlap(r0, r1, 18)
+          ) {
+            return [{ angle: a0, extra: e0 }, { angle: a1, extra: e1 }];
+          }
+        }
+        return [{ angle: 180, extra: 0.25 }, { angle: 0, extra: 0.25 }];
+      }
+
+      if (count === 3 || count === 4) {
+        const base = Math.random() * 360;
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const picked = [];
+          const rects = [];
+          let ok = true;
+          for (let i = 0; i < count; i++) {
+            const angle = (base + (360 / count) * i + (Math.random() * 32 - 16) + 360) % 360;
+            const extra = 0.12 + Math.random() * 0.42;
+            const p = tryPos(angle, extra, boxes, boxes.satSizes[i], margin);
+            if (!p) { ok = false; break; }
+            const rc = toRect(p, boxes.satSizes[i]);
+            if (rectsOverlap(hubRect, rc, 8) || rects.some((prev) => rectsOverlap(prev, rc, 14))) {
+              ok = false;
+              break;
+            }
+            picked.push({ angle, extra });
+            rects.push(rc);
+          }
+          if (ok) return picked;
+        }
+        return sats.map((_, i) => ({ angle: (base + (360 / count) * i) % 360, extra: 0.25 }));
+      }
+
+      return null;
+    }
+
+    function placeDesktop() {
+      const count = sats.length;
+      if (!isDesktop()) {
+        sats.forEach((el) => {
+          el.style.left = "";
+          el.style.top = "";
+          el.style.transform = "";
+        });
+        return;
+      }
+
+      if (count >= 5 || count === 1) {
+        const startDeg = -90;
+        sats.forEach((el, idx) => {
+          const angleDeg = startDeg + (360 / count) * idx;
+          const rad = (angleDeg * Math.PI) / 180;
+          const rx = 36;
+          const ry = 35;
+          const jitterX = count >= 4 ? (idx % 2 === 0 ? 1.5 : -1.5) : 0;
+          const jitterY = count >= 4 ? (idx % 2 === 0 ? -1.2 : 1.4) : 0;
+          const x = 50 + Math.cos(rad) * rx + jitterX;
+          const y = 50 + Math.sin(rad) * ry + jitterY;
+          el.dataset.bx = String(x);
+          el.dataset.by = String(y);
+          el.dataset.depth = String(0.6 + (idx % 3) * 0.35);
+          el.style.left = `${x}%`;
+          el.style.top = `${y}%`;
+        });
+        return;
+      }
+
+      const stageRect = stage.getBoundingClientRect();
+      if (!stageRect.width || !stageRect.height) return;
+      const boxes = measureOrbitBoxes(stageRect);
+      if (!chosenLayout || chosenLayout.length !== count) {
+        chosenLayout = chooseRandomLayout(boxes);
+      }
+
+      sats.forEach((el, idx) => {
+        const spec = chosenLayout[idx];
+        const pos =
+          tryPos(spec.angle, spec.extra, boxes, boxes.satSizes[idx], 26) ||
+          tryPos(spec.angle, 0, boxes, boxes.satSizes[idx], 12);
+        const cx = boxes.W / 2;
+        const cy = boxes.H / 2;
+        const px = pos
+          ? pos.x
+          : cx + Math.cos((spec.angle * Math.PI) / 180) * Math.max(1, cx - boxes.satSizes[idx].w / 2 - 12);
+        const py = pos
+          ? pos.y
+          : cy + Math.sin((spec.angle * Math.PI) / 180) * Math.max(1, cy - boxes.satSizes[idx].h / 2 - 12);
+        const xPct = (px / boxes.W) * 100;
+        const yPct = (py / boxes.H) * 100;
+        el.dataset.bx = String(xPct);
+        el.dataset.by = String(yPct);
+        el.dataset.depth = String(0.6 + (idx % 3) * 0.35);
+        el.style.left = `${xPct.toFixed(2)}%`;
+        el.style.top = `${yPct.toFixed(2)}%`;
+      });
+    }
+
+    function updateLines() {
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      svg.setAttribute("viewBox", `0 0 ${rect.width} ${rect.height}`);
+      const hArt = hub.querySelector(".sleeve-art-wrap").getBoundingClientRect();
+      const hx = hArt.left + hArt.width / 2 - rect.left;
+      const hy = hArt.top + hArt.height / 2 - rect.top;
+
+      sats.forEach((sat, i) => {
+        const sArt = sat.querySelector(".sleeve-art-wrap").getBoundingClientRect();
+        const sx = sArt.left + sArt.width / 2 - rect.left;
+        const sy = sArt.top + sArt.height / 2 - rect.top;
+        lines[i].setAttribute("x1", hx.toFixed(1));
+        lines[i].setAttribute("y1", hy.toFixed(1));
+        lines[i].setAttribute("x2", sx.toFixed(1));
+        lines[i].setAttribute("y2", sy.toFixed(1));
+      });
+    }
+
+    function tick() {
+      if (isDesktop() && !reduced) {
+        sats.forEach((sat) => {
+          const d = parseFloat(sat.dataset.depth || "0.8");
+          const px = pointerX * 12 * d;
+          const py = pointerY * 10 * d;
+          sat.style.transform = `translate(calc(-50% + ${px.toFixed(1)}px), calc(-50% + ${py.toFixed(1)}px))`;
+        });
+      }
+      updateLines();
+      if (!document.hidden && !reduced) {
+        requestAnimationFrame(tick);
+      }
+    }
+
+    window.addEventListener("pointermove", (e) => {
+      if (!isDesktop() || reduced) return;
+      pointerX = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerY = (e.clientY / window.innerHeight) * 2 - 1;
+    }, { passive: true });
+
+    window.addEventListener("resize", () => {
+      placeDesktop();
+      updateLines();
+    });
+
+    placeDesktop();
+    updateLines();
+    window.addEventListener("load", () => {
+      placeDesktop();
+      updateLines();
+    }, { once: true });
+    if (!reduced) {
+      requestAnimationFrame(tick);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) requestAnimationFrame(tick);
+      });
+    }
+  }
+
+  // Modal + lazy Bandcamp player + deep linking
+  const modalBg = document.getElementById("release-modal");
+  const mTitle = modalBg ? modalBg.querySelector(".modal-title") : null;
+  const mSub = modalBg ? modalBg.querySelector(".modal-sub") : null;
+  const mPlayer = modalBg ? modalBg.querySelector(".modal-player") : null;
+  const mLinks = modalBg ? modalBg.querySelector(".modal-links") : null;
+  const mClose = modalBg ? modalBg.querySelector(".modal-close") : null;
+  const mCopy = modalBg ? modalBg.querySelector(".copy-link-btn") : null;
+  let lastTrigger = null;
+  let activeKey = "";
+
+  function openRelease(key, triggerEl) {
+    const rel = RELEASES[key];
+    if (!rel || !modalBg) return;
+    activeKey = key;
+    lastTrigger = triggerEl || document.activeElement;
+
+    mTitle.textContent = rel.title || key;
+    const parts = [];
+    if (rel.year) parts.push(rel.year);
+    if (rel.release_type) parts.push(rel.release_type);
+    mSub.textContent = parts.join(" · ");
+
+    mPlayer.innerHTML = "";
+    if (rel.embed_type && rel.embed_id) {
+      const isAlbum = rel.embed_type === "album" && (rel.track_count || 0) > 1;
+      const height = isAlbum ? 400 : 120;
+      const tracklistParam = isAlbum ? "tracklist=true/artwork=small/" : "tracklist=false/artwork=small/";
+      const src = `https://bandcamp.com/EmbeddedPlayer/${rel.embed_type}=${rel.embed_id}/size=large/bgcol=${BGCOL}/linkcol=${ACCENT}/${tracklistParam}transparent=true/#`;
+      const iframe = document.createElement("iframe");
+      iframe.src = src;
+      iframe.height = String(height);
+      iframe.title = `${rel.title} player`;
+      iframe.loading = "lazy";
+      iframe.seamless = true;
+      mPlayer.appendChild(iframe);
+    } else if (rel.cover) {
+      const img = document.createElement("img");
+      img.src = rel.cover;
+      img.alt = rel.title;
+      img.className = "modal-art-fallback";
+      mPlayer.appendChild(img);
+    }
+
+    mLinks.innerHTML = "";
+    ORDER.forEach((plat) => {
+      const url = rel.links && rel.links[plat];
+      if (!url) return;
+      const a = document.createElement("a");
+      a.className = "plat-btn";
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.innerHTML = `${ICONS[plat] || ""}<span>${LABELS[plat] || plat}</span>`;
+      mLinks.appendChild(a);
+    });
+
+    if (mCopy) mCopy.textContent = "Copy link";
+    modalBg.classList.add("open");
+    modalBg.setAttribute("aria-hidden", "false");
+    history.replaceState(null, "", `#${encodeURIComponent(key)}`);
+    if (mClose) mClose.focus();
+  }
+
+  function closeModal() {
+    if (!modalBg || !modalBg.classList.contains("open")) return;
+    modalBg.classList.remove("open");
+    modalBg.setAttribute("aria-hidden", "true");
+    mPlayer.innerHTML = "";
+    activeKey = "";
+    if (window.location.hash) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    if (lastTrigger && typeof lastTrigger.focus === "function") lastTrigger.focus();
+  }
+
+  document.querySelectorAll("[data-release]").forEach((btn) => {
+    btn.addEventListener("click", () => openRelease(btn.dataset.release, btn));
+  });
+
+  if (mClose) mClose.addEventListener("click", closeModal);
+  if (modalBg) {
+    modalBg.addEventListener("click", (e) => {
+      if (e.target === modalBg) closeModal();
+    });
+  }
+
+  if (mCopy) {
+    mCopy.addEventListener("click", async () => {
+      if (!activeKey) return;
+      const shareUrl = `${window.location.origin}${window.location.pathname}#${encodeURIComponent(activeKey)}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        mCopy.textContent = "Copied";
+      } catch {
+        mCopy.textContent = shareUrl;
+      }
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (modalBg && modalBg.classList.contains("open")) closeModal();
+      else if (drawer && drawer.classList.contains("open")) setDrawer(false);
+    }
+  });
+
+  // Auto-open release from deep link hash
+  const initialHash = decodeURIComponent((window.location.hash || "").replace(/^#/, ""));
+  if (initialHash && RELEASES[initialHash]) {
+    openRelease(initialHash);
+  }
+})();
+""".strip() + "\n"
+
+
+def render_icon_row(items):
+    out = []
+    for item in items:
+        pid = item["id"]
+        label = html.escape(item.get("label") or PLATFORM_LABELS.get(pid, pid))
+        url = html.escape(item["url"])
+        svg = ICONS.get(pid, "")
+        out.append(
+            f'<a class="icon-link" href="{url}" target="_blank" rel="noopener noreferrer" '
+            f'aria-label="{label}" title="{label}">{svg}</a>'
+        )
+    return "".join(out)
+
+
+def render_sleeve(key, rel, extra_classes="", drift_idx=None, include_kind=False):
+    title = html.escape(rel.get("title") or key)
+    cover = html.escape(rel.get("cover") or "")
+    sub_parts = []
+    if rel.get("year"):
+        sub_parts.append(str(rel["year"]))
+    if rel.get("release_type"):
+        sub_parts.append(str(rel["release_type"]))
+    sub = html.escape(" · ".join(sub_parts))
+    kind = "single" if rel.get("release_type") == "Single" else "release"
+    kind_attr = f' data-kind="{kind}"' if include_kind else ""
+    img_html = f'<img src="{cover}" alt="{title}" loading="lazy" />' if cover else ""
+    sub_html = f'<span class="sleeve-sub">{sub}</span>' if sub else ""
+    btn = (
+        f'<button type="button" class="sleeve-btn" data-release="{html.escape(key)}">'
+        f'<div class="sleeve-art-wrap">{img_html}</div>'
+        f'<div class="sleeve-meta"><span class="sleeve-title">{title}</span>'
+        f"{sub_html}</div>"
+        f"</button>"
+    )
+    if drift_idx is not None:
+        dx = [6, -7, 5, -5, 7, -6][drift_idx % 6]
+        dy = [-7, 5, 7, -6, -5, 6][drift_idx % 6]
+        dur = [10, 12.5, 11.2, 13.4, 10.8, 12.0][drift_idx % 6]
+        delay = -(drift_idx * 1.7)
+        style = f"--dx:{dx}px;--dy:{dy}px;--drift-dur:{dur}s;--drift-delay:{delay:.1f}s;"
+        return f'<div class="orbit-node {extra_classes}" style="{style}"><div class="orbit-drift">{btn}</div></div>'
+    if extra_classes:
+        return f'<div class="{extra_classes}"{kind_attr}>{btn}</div>'
+    return f'<div{kind_attr}>{btn}</div>'
+
+
+def write_redirect(from_path, to_path, label, base_url):
+    rel_dir = from_path.strip("/")
+    if not rel_dir:
+        return
+    dest_dir = ROOT / rel_dir
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    canonical = base_url.rstrip("/") + (to_path if to_path.startswith("/") else f"/{to_path}")
+    target = to_path if to_path.startswith("/") else f"/{to_path}"
+    safe_label = html.escape(label)
+    safe_target = html.escape(target)
+    safe_canonical = html.escape(canonical)
+    doc = f"""<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>__SITE_TITLE__</title>
-  <meta name="description" content="__OG_DESC__" />
-  <meta name="theme-color" content="#0a0b0f" />
-
-  <!-- Open Graph / Social Share -->
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="__SITE_TITLE__" />
-  <meta property="og:description" content="__OG_DESC__" />
-  <meta property="og:url" content="__OG_URL__" />
-  <meta property="og:image" content="__OG_IMAGE_URL__" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="__SITE_TITLE__" />
-  <meta name="twitter:description" content="__OG_DESC__" />
-  <meta name="twitter:image" content="__OG_IMAGE_URL__" />
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
-
-  <style>
-    :root {
-      --bg: #0a0b0f;
-      --surface: #13151b;
-      --surface-hover: #191c25;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --text: #f3f4f8;
-      --muted: #9aa0ae;
-      --hero-accent: #d94f56;
-      --hero-glow: #3b6998;
-      --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-      --radius: 14px;
-    }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    html, body {
-      margin: 0;
-      padding: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font-sans);
-      -webkit-font-smoothing: antialiased;
-      min-height: 100%;
-    }
-
-    body.modal-open {
-      overflow: hidden;
-    }
-
-    /* Subtle analog grain overlay */
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 90;
-      opacity: 0.032;
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    }
-
-    /* Hero */
-    .hero {
-      position: relative;
-      overflow: hidden;
-      padding: clamp(3.5rem, 9vw, 6.2rem) 1.25rem clamp(2.25rem, 5vw, 3.25rem);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .hero-mosaic {
-      position: absolute;
-      inset: -40px;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-      opacity: 0.22;
-      filter: blur(18px) saturate(1.35);
-      transform: rotate(-4deg) scale(1.12);
-      pointer-events: none;
-    }
-
-    .hero-mosaic img {
-      width: 100%;
-      aspect-ratio: 1 / 1;
-      object-fit: cover;
-      border-radius: 8px;
-      display: block;
-    }
-
-    .hero-scrim {
-      position: absolute;
-      inset: 0;
-      background:
-        radial-gradient(circle at 18% 25%, rgba(217, 79, 86, 0.22), transparent 52%),
-        radial-gradient(circle at 82% 20%, rgba(59, 105, 152, 0.22), transparent 55%),
-        linear-gradient(to bottom, rgba(10, 11, 15, 0.45), rgba(10, 11, 15, 0.94) 88%, var(--bg));
-      pointer-events: none;
-    }
-
-    .hero-inner {
-      position: relative;
-      z-index: 2;
-      max-width: 1120px;
-      margin: 0 auto;
-    }
-
-    .eyebrow {
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 0.75rem;
-    }
-
-    h1 {
-      font-size: clamp(2.4rem, 7vw, 4.75rem);
-      line-height: 0.98;
-      letter-spacing: -0.03em;
-      margin: 0 0 0.85rem;
-      font-weight: 700;
-    }
-
-    .subtitle {
-      color: rgba(243, 244, 248, 0.78);
-      font-size: clamp(0.98rem, 2.2vw, 1.15rem);
-      max-width: 48ch;
-      line-height: 1.5;
-      margin: 0 0 1.6rem;
-    }
-
-    .hero-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .btn {
-      appearance: none;
-      border: 1px solid transparent;
-      border-radius: 999px;
-      padding: 0.72rem 1.25rem;
-      font-family: var(--font-sans);
-      font-size: 0.92rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      text-decoration: none;
-      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.2s ease;
-    }
-
-    .btn:active {
-      transform: scale(0.97);
-    }
-
-    .btn-primary {
-      background: var(--hero-accent);
-      color: #0a0b0f;
-    }
-
-    .btn-primary:hover {
-      filter: brightness(1.08);
-      transform: translateY(-1px);
-    }
-
-    .btn-ghost {
-      background: rgba(255, 255, 255, 0.05);
-      border-color: var(--border-strong);
-      color: var(--text);
-    }
-
-    .btn-ghost:hover {
-      background: rgba(255, 255, 255, 0.1);
-    }
-
-    .count-pill {
-      font-family: var(--font-mono);
-      font-size: 0.76rem;
-      color: var(--muted);
-      padding: 0.35rem 0.7rem;
-    }
-
-    /* Main Content */
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 1.75rem 1.25rem 4rem;
-    }
-
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      margin-bottom: 1.5rem;
-    }
-
-    .filters {
-      display: flex;
-      gap: 0.4rem;
-      flex-wrap: wrap;
-    }
-
-    .chip {
-      appearance: none;
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 999px;
-      padding: 0.42rem 0.9rem;
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .chip:hover {
-      border-color: var(--border-strong);
-      color: var(--text);
-    }
-
-    .chip.active {
-      background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.32);
-      color: var(--text);
-    }
-
-    /* Grid */
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.9rem;
-    }
-
-    @media (min-width: 640px) {
-      .grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 1.15rem;
-      }
-    }
-
-    @media (min-width: 960px) {
-      .grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 1.35rem;
-      }
-    }
-
-    .card {
-      position: relative;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      overflow: hidden;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      text-align: left;
-      padding: 0;
-      color: inherit;
-      font: inherit;
-      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease, background 0.2s ease;
-    }
-
-    .card:hover, .card:focus-visible {
-      outline: none;
-      transform: translateY(-3px);
-      background: var(--surface-hover);
-      border-color: var(--card-accent, var(--border-strong));
-      box-shadow: 0 14px 36px -12px var(--card-glow-rgba, rgba(0, 0, 0, 0.65));
-    }
-
-    .cover-wrap {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 1 / 1;
-      overflow: hidden;
-      background: #0d0f14;
-    }
-
-    .cover-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-      transition: transform 0.35s ease;
-    }
-
-    .card:hover .cover-wrap img {
-      transform: scale(1.035);
-    }
-
-    .year-badge {
-      position: absolute;
-      top: 0.55rem;
-      right: 0.55rem;
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      font-weight: 500;
-      padding: 0.22rem 0.5rem;
-      border-radius: 999px;
-      background: rgba(10, 11, 15, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: var(--text);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-    }
-
-    .accent-bar {
-      height: 3px;
-      width: 100%;
-      background: var(--card-accent, #555);
-      opacity: 0.85;
-    }
-
-    .card-body {
-      padding: 0.75rem 0.85rem 0.9rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.28rem;
-      flex: 1;
-    }
-
-    .card-title {
-      font-size: clamp(0.88rem, 2.5vw, 0.98rem);
-      font-weight: 600;
-      line-height: 1.25;
-      color: var(--text);
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-
-    .card-meta {
-      font-family: var(--font-mono);
-      font-size: 0.69rem;
-      color: var(--muted);
-      margin-top: auto;
-      padding-top: 0.2rem;
-    }
-
-    /* Footer */
-    .footer {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 1.5rem 1.25rem 3rem;
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 0.75rem;
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      color: var(--muted);
-    }
-
-    .footer a {
-      color: var(--text);
-      text-decoration: none;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.24);
-    }
-
-    .footer a:hover {
-      border-bottom-color: var(--text);
-    }
-
-    /* Empty state */
-    .empty {
-      text-align: center;
-      padding: 4rem 1.5rem;
-      color: var(--muted);
-      border: 1px dashed var(--border-strong);
-      border-radius: var(--radius);
-    }
-
-    /* Modal / Mobile bottom sheet */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: rgba(6, 7, 10, 0.86);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      display: none;
-      align-items: flex-end;
-      justify-content: center;
-      padding: 0;
-    }
-
-    .modal-backdrop.open {
-      display: flex;
-      animation: fadeIn 0.16s ease;
-    }
-
-    @media (min-width: 820px) {
-      .modal-backdrop {
-        align-items: center;
-        padding: 1.5rem;
-      }
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-
-    @keyframes slideUp {
-      from { transform: translateY(20px); opacity: 0.6; }
-      to { transform: translateY(0); opacity: 1; }
-    }
-
-    .modal {
-      position: relative;
-      width: 100%;
-      max-height: 94dvh;
-      max-width: 960px;
-      background: #101218;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 20px 20px 0 0;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-      animation: slideUp 0.2s ease;
-      box-shadow: 0 30px 90px -20px var(--modal-glow-rgba, rgba(0, 0, 0, 0.85));
-    }
-
-    @media (min-width: 820px) {
-      .modal {
-        max-height: 90vh;
-        border-radius: 20px;
-      }
-    }
-
-    .modal-ambient {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 360px;
-      pointer-events: none;
-      overflow: hidden;
-      opacity: 0.34;
-    }
-
-    .modal-ambient img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      filter: blur(70px) saturate(1.5);
-      transform: scale(1.25);
-    }
-
-    .modal-ambient::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(to bottom, rgba(16, 18, 24, 0.25), #101218);
-    }
-
-    .modal-topbar {
-      position: sticky;
-      top: 0;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.85rem 1rem;
-      background: rgba(16, 18, 24, 0.78);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .modal-nav {
-      display: flex;
-      align-items: center;
-      gap: 0.35rem;
-    }
-
-    .icon-btn {
-      appearance: none;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--text);
-      border-radius: 999px;
-      height: 36px;
-      min-width: 36px;
-      padding: 0 0.75rem;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.3rem;
-      transition: background 0.15s ease, border-color 0.15s ease;
-    }
-
-    .icon-btn:hover {
-      background: rgba(255, 255, 255, 0.14);
-      border-color: var(--border-strong);
-    }
-
-    .modal-grid {
-      position: relative;
-      z-index: 2;
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 1.5rem;
-      padding: 1.25rem 1.25rem 2.25rem;
-    }
-
-    @media (min-width: 820px) {
-      .modal-grid {
-        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
-        gap: 2rem;
-        padding: 1.75rem 1.75rem 2.25rem;
-      }
-    }
-
-    .modal-cover {
-      width: 100%;
-      aspect-ratio: 1 / 1;
-      border-radius: 12px;
-      overflow: hidden;
-      background: #0b0c10;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      box-shadow: 0 18px 46px -14px var(--modal-glow-rgba, rgba(0, 0, 0, 0.8));
-      margin-bottom: 1rem;
-    }
-
-    .modal-cover img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .player-shell {
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      background: #14161d;
-    }
-
-    .player-shell iframe {
-      display: block;
-      width: 100%;
-      border: 0;
-    }
-
-    .modal-title {
-      font-size: clamp(1.5rem, 3.8vw, 2.2rem);
-      line-height: 1.08;
-      letter-spacing: -0.025em;
-      margin: 0 0 0.45rem;
-    }
-
-    .modal-byline {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-bottom: 1.25rem;
-      line-height: 1.5;
-    }
-
-    .modal-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.6rem;
-      margin-bottom: 0.45rem;
-    }
-
-    .app-hint {
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      color: var(--muted);
-      margin: 0 0 1.5rem;
-    }
-
-    .tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-      margin-bottom: 1.35rem;
-    }
-
-    .tag {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      padding: 0.22rem 0.58rem;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.04);
-      color: rgba(243, 244, 248, 0.8);
-    }
-
-    .section-block {
-      margin-top: 1.35rem;
-      padding-top: 1.2rem;
-      border-top: 1px solid var(--border);
-    }
-
-    .section-label {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin: 0 0 0.6rem;
-    }
-
-    .prose {
-      font-size: 0.94rem;
-      line-height: 1.6;
-      color: rgba(243, 244, 248, 0.88);
-      word-break: break-word;
-    }
-
-    .prose p {
-      margin: 0 0 0.75rem;
-    }
-
-    .prose p:last-child {
-      margin-bottom: 0;
-    }
-
-    .prose a {
-      color: var(--modal-accent, #f3f4f8);
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-
-    .tracklist {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-    }
-
-    .tracklist li {
-      display: grid;
-      grid-template-columns: 2rem minmax(0, 1fr) auto;
-      gap: 0.5rem;
-      padding: 0.45rem 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-      align-items: baseline;
-    }
-
-    .tracklist li:last-child {
-      border-bottom: none;
-    }
-
-    .track-num {
-      color: var(--muted);
-    }
-
-    .track-dur {
-      color: var(--muted);
-      font-size: 0.74rem;
-    }
-  </style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{safe_label}</title>
+  <link rel="canonical" href="{safe_canonical}" />
+  <meta http-equiv="refresh" content="0; url={safe_target}" />
+  <script>window.location.replace({json.dumps(target)} + window.location.search + window.location.hash);</script>
+  <style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0a0b;color:#efefef;font-family:system-ui,sans-serif}}a{{color:#d4d4d8}}</style>
 </head>
 <body>
-
-  <header class="hero">
-    <div class="hero-mosaic" id="hero-mosaic" aria-hidden="true"></div>
-    <div class="hero-scrim" aria-hidden="true"></div>
-    <div class="hero-inner">
-      <div class="eyebrow" id="hero-eyebrow">ARCHIVE</div>
-      <h1>__SITE_TITLE__</h1>
-      <p class="subtitle">Holiday EPs &amp; singles pulled straight from Bandcamp. Click any sleeve to listen, read the liner notes, or grab it.</p>
-      <div class="hero-actions">
-        <button class="btn btn-primary" id="play-latest-btn" type="button">&#9654; Play Latest</button>
-        <span class="count-pill" id="release-count"></span>
-      </div>
-    </div>
-  </header>
-
-  <main class="container">
-    <div class="toolbar" id="toolbar" hidden>
-      <div class="filters" role="tablist" aria-label="Filter releases">
-        <button class="chip active" type="button" data-filter="all">All</button>
-        <button class="chip" type="button" data-filter="album">EPs / Albums</button>
-        <button class="chip" type="button" data-filter="track">Singles</button>
-      </div>
-    </div>
-
-    <div class="grid" id="grid"></div>
-    <div class="empty" id="empty-state" hidden>No releases found. Add Bandcamp URLs to <code>urls.txt</code> and re-run <code>python3 build.py</code>.</div>
-  </main>
-
-  <footer class="footer">
-    <span>__SITE_TITLE__</span>
-    <span id="footer-links"></span>
-  </footer>
-
-  <!-- Release Modal / Mobile Sheet -->
-  <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal" id="modal-panel">
-      <div class="modal-ambient" aria-hidden="true"><img id="modal-ambient-img" alt="" /></div>
-      <div class="modal-topbar">
-        <div class="modal-nav">
-          <button class="icon-btn" id="prev-btn" type="button" aria-label="Previous release">&larr; Prev</button>
-          <button class="icon-btn" id="next-btn" type="button" aria-label="Next release">Next &rarr;</button>
-        </div>
-        <button class="icon-btn" id="close-btn" type="button" aria-label="Close">&times;</button>
-      </div>
-      <div class="modal-grid">
-        <div>
-          <div class="modal-cover"><img id="modal-cover-img" alt="" /></div>
-          <div class="player-shell" id="player-shell"></div>
-        </div>
-        <div>
-          <h2 class="modal-title" id="modal-title"></h2>
-          <div class="modal-byline" id="modal-byline"></div>
-          <div class="modal-actions">
-            <a class="btn btn-primary" id="bc-link" target="_blank" rel="noopener">Buy / Download on Bandcamp &#8599;</a>
-            <button class="btn btn-ghost" id="copy-link-btn" type="button">Copy Link</button>
-          </div>
-          <p class="app-hint">Links open in the Bandcamp app on mobile if installed.</p>
-          <div class="tags" id="modal-tags" hidden></div>
-          <div class="section-block" id="about-section" hidden>
-            <h3 class="section-label">About</h3>
-            <div class="prose" id="modal-about"></div>
-          </div>
-          <div class="section-block" id="credits-section" hidden>
-            <h3 class="section-label">Credits</h3>
-            <div class="prose" id="modal-credits"></div>
-          </div>
-          <div class="section-block" id="tracks-section" hidden>
-            <h3 class="section-label">Tracklist</h3>
-            <ol class="tracklist" id="modal-tracks"></ol>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script id="releases-data" type="application/json">__RELEASES_JSON__</script>
-  <script>
-    (function () {
-      const releases = JSON.parse(document.getElementById("releases-data").textContent || "[]");
-      let activeFilter = "all";
-      let visibleReleases = releases.slice();
-      let currentIndex = -1;
-
-      const gridEl = document.getElementById("grid");
-      const emptyEl = document.getElementById("empty-state");
-      const toolbarEl = document.getElementById("toolbar");
-      const heroMosaic = document.getElementById("hero-mosaic");
-      const heroEyebrow = document.getElementById("hero-eyebrow");
-      const countEl = document.getElementById("release-count");
-      const playLatestBtn = document.getElementById("play-latest-btn");
-      const footerLinks = document.getElementById("footer-links");
-
-      const backdrop = document.getElementById("modal-backdrop");
-      const panel = document.getElementById("modal-panel");
-      const ambientImg = document.getElementById("modal-ambient-img");
-      const coverImg = document.getElementById("modal-cover-img");
-      const playerShell = document.getElementById("player-shell");
-      const titleEl = document.getElementById("modal-title");
-      const bylineEl = document.getElementById("modal-byline");
-      const bcLink = document.getElementById("bc-link");
-      const copyBtn = document.getElementById("copy-link-btn");
-      const tagsEl = document.getElementById("modal-tags");
-      const aboutSec = document.getElementById("about-section");
-      const aboutEl = document.getElementById("modal-about");
-      const creditsSec = document.getElementById("credits-section");
-      const creditsEl = document.getElementById("modal-credits");
-      const tracksSec = document.getElementById("tracks-section");
-      const tracksEl = document.getElementById("modal-tracks");
-
-      function hexToRgba(hex, alpha) {
-        const clean = (hex || "#d94f56").replace("#", "");
-        const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
-        const r = parseInt(full.slice(0, 2), 16) || 217;
-        const g = parseInt(full.slice(2, 4), 16) || 79;
-        const b = parseInt(full.slice(4, 6), 16) || 86;
-        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-      }
-
-      function getContrastInk(hex) {
-        const clean = (hex || "#d94f56").replace("#", "");
-        const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
-        const r = parseInt(full.slice(0, 2), 16) || 217;
-        const g = parseInt(full.slice(2, 4), 16) || 79;
-        const b = parseInt(full.slice(4, 6), 16) || 86;
-        const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-        return yiq >= 135 ? "#0a0b0f" : "#f5f6fa";
-      }
-
-      function esc(str) {
-        return String(str || "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;")
-          .replace(/'/g, "&#39;");
-      }
-
-      function formatRichText(text) {
-        const cleaned = String(text || "").trim();
-        if (!cleaned) return "";
-        const paragraphs = cleaned.split(/\n{2,}/);
-        return paragraphs.map((p) => {
-          let html = esc(p).replace(/\n/g, "<br />");
-          html = html.replace(
-            /(https?:\/\/[^\s<]+)/g,
-            '<a href="$1" target="_blank" rel="noopener">$1</a>'
-          );
-          return `<p>${html}</p>`;
-        }).join("");
-      }
-
-      function formatDuration(sec) {
-        const total = Math.round(Number(sec) || 0);
-        if (total <= 0) return "";
-        const m = Math.floor(total / 60);
-        const s = String(total % 60).padStart(2, "0");
-        return `${m}:${s}`;
-      }
-
-      function releaseTypeLabel(r) {
-        const count = (r.tracks || []).length;
-        if (r.item_type === "track" || count <= 1) return "Single";
-        return `${count} tracks`;
-      }
-
-      function buildEmbedIframe(r) {
-        const typeKey = r.item_type === "track" ? "track" : "album";
-        const trackCount = (r.tracks || []).length;
-        const showTracklist = r.item_type !== "track" && trackCount > 1;
-        const linkcol = (r.accent || "#d94f56").replace("#", "");
-        const height = showTracklist ? 120 + Math.min(trackCount, 10) * 33 : 120;
-        const iframe = document.createElement("iframe");
-        iframe.style.height = `${height}px`;
-        iframe.setAttribute("seamless", "");
-        iframe.setAttribute("title", `${r.title} Bandcamp player`);
-        iframe.src =
-          `https://bandcamp.com/EmbeddedPlayer/${typeKey}=${encodeURIComponent(r.id)}` +
-          `/size=large/bgcol=14161d/linkcol=${linkcol}/tracklist=${showTracklist}/artwork=none/transparent=true/`;
-        return iframe;
-      }
-
-      function initHero() {
-        if (!releases.length) {
-          playLatestBtn.hidden = true;
-          emptyEl.hidden = false;
-          return;
-        }
-        const years = releases.map((r) => r.year).filter(Boolean);
-        if (years.length) {
-          const minY = Math.min(...years);
-          const maxY = Math.max(...years);
-          heroEyebrow.textContent = minY === maxY ? `ARCHIVE · ${maxY}` : `ARCHIVE · ${minY}–${maxY}`;
-        }
-        countEl.textContent = `${releases.length} release${releases.length === 1 ? "" : "s"}`;
-
-        const latest = releases[0];
-        document.documentElement.style.setProperty("--hero-accent", latest.accent || "#d94f56");
-        document.documentElement.style.setProperty("--hero-glow", latest.glow || "#3b6998");
-        playLatestBtn.style.background = latest.accent || "#d94f56";
-        playLatestBtn.style.color = getContrastInk(latest.accent || "#d94f56");
-
-        releases.slice(0, 8).forEach((r) => {
-          if (!r.cover) return;
-          const img = document.createElement("img");
-          img.src = r.cover;
-          img.alt = "";
-          img.loading = "lazy";
-          heroMosaic.appendChild(img);
-        });
-
-        // Show filter bar only if both EPs/albums and singles exist
-        const hasAlbums = releases.some((r) => r.item_type !== "track" && (r.tracks || []).length > 1);
-        const hasSingles = releases.some((r) => r.item_type === "track" || (r.tracks || []).length <= 1);
-        if (hasAlbums && hasSingles) {
-          toolbarEl.hidden = false;
-        }
-
-        const firstBandUrl = (() => {
-          try {
-            return new URL(releases[0].url).origin;
-          } catch (_) {
-            return "";
-          }
-        })();
-        if (firstBandUrl) {
-          footerLinks.innerHTML = `<a href="${esc(firstBandUrl)}" target="_blank" rel="noopener">All music on Bandcamp &#8599;</a>`;
-        }
-      }
-
-      function renderGrid() {
-        gridEl.innerHTML = "";
-        visibleReleases = releases.filter((r) => {
-          if (activeFilter === "all") return true;
-          const isSingle = r.item_type === "track" || (r.tracks || []).length <= 1;
-          return activeFilter === "track" ? isSingle : !isSingle;
-        });
-
-        emptyEl.hidden = visibleReleases.length > 0;
-
-        visibleReleases.forEach((r, idx) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "card";
-          btn.style.setProperty("--card-accent", r.accent || "#d94f56");
-          btn.style.setProperty("--card-glow-rgba", hexToRgba(r.glow || r.accent, 0.55));
-          btn.addEventListener("click", () => openModal(idx, true));
-
-          const yearBadge = r.year ? `<span class="year-badge">${esc(r.year)}</span>` : "";
-          const coverHtml = r.cover
-            ? `<img src="${esc(r.cover)}" alt="${esc(r.title)} cover art" loading="lazy" />`
-            : "";
-
-          btn.innerHTML = `
-            <div class="cover-wrap">
-              ${coverHtml}
-              ${yearBadge}
-            </div>
-            <div class="accent-bar"></div>
-            <div class="card-body">
-              <div class="card-title">${esc(r.title)}</div>
-              <div class="card-meta">${esc(releaseTypeLabel(r))}</div>
-            </div>
-          `;
-          gridEl.appendChild(btn);
-        });
-      }
-
-      function openModal(idx, pushHash) {
-        if (!visibleReleases.length) return;
-        currentIndex = ((idx % visibleReleases.length) + visibleReleases.length) % visibleReleases.length;
-        const r = visibleReleases[currentIndex];
-        const accent = r.accent || "#d94f56";
-        const glow = r.glow || accent;
-
-        panel.style.setProperty("--modal-accent", accent);
-        panel.style.setProperty("--modal-glow-rgba", hexToRgba(glow, 0.55));
-
-        ambientImg.src = r.cover || "";
-        coverImg.src = r.cover || "";
-        coverImg.alt = `${r.title} cover art`;
-
-        // Recreate iframe instead of mutating src so Back button isn't polluted
-        playerShell.innerHTML = "";
-        playerShell.appendChild(buildEmbedIframe(r));
-
-        titleEl.textContent = r.title;
-        const byParts = [];
-        if (r.artist) byParts.push(r.artist);
-        if (r.release_date) {
-          byParts.push(r.release_date);
-        } else if (r.year) {
-          byParts.push(String(r.year));
-        }
-        byParts.push(releaseTypeLabel(r));
-        bylineEl.textContent = byParts.join(" · ");
-
-        bcLink.href = r.url;
-        bcLink.style.background = accent;
-        bcLink.style.color = getContrastInk(accent);
-
-        if (r.tags && r.tags.length) {
-          tagsEl.innerHTML = r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("");
-          tagsEl.hidden = false;
-        } else {
-          tagsEl.hidden = true;
-        }
-
-        if (r.about) {
-          aboutEl.innerHTML = formatRichText(r.about);
-          aboutSec.hidden = false;
-        } else {
-          aboutSec.hidden = true;
-        }
-
-        if (r.credits) {
-          creditsEl.innerHTML = formatRichText(r.credits);
-          creditsSec.hidden = false;
-        } else {
-          creditsSec.hidden = true;
-        }
-
-        if (r.tracks && r.tracks.length > 1) {
-          tracksEl.innerHTML = r.tracks.map((t, i) => `
-            <li>
-              <span class="track-num">${String(t.num || i + 1).padStart(2, "0")}</span>
-              <span>${esc(t.title)}</span>
-              <span class="track-dur">${esc(formatDuration(t.duration))}</span>
-            </li>
-          `).join("");
-          tracksSec.hidden = false;
-        } else {
-          tracksSec.hidden = true;
-        }
-
-        copyBtn.textContent = "Copy Link";
-        backdrop.classList.add("open");
-        document.body.classList.add("modal-open");
-        panel.scrollTop = 0;
-
-        if (pushHash && r.slug) {
-          history.replaceState(null, "", `#${r.slug}`);
-        }
-      }
-
-      function closeModal() {
-        backdrop.classList.remove("open");
-        document.body.classList.remove("modal-open");
-        playerShell.innerHTML = "";
-        currentIndex = -1;
-        if (window.location.hash) {
-          history.replaceState(null, "", window.location.pathname + window.location.search);
-        }
-      }
-
-      document.getElementById("close-btn").addEventListener("click", closeModal);
-      document.getElementById("prev-btn").addEventListener("click", () => openModal(currentIndex - 1, true));
-      document.getElementById("next-btn").addEventListener("click", () => openModal(currentIndex + 1, true));
-      backdrop.addEventListener("click", (e) => {
-        if (e.target === backdrop) closeModal();
-      });
-
-      playLatestBtn.addEventListener("click", () => {
-        activeFilter = "all";
-        document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.filter === "all"));
-        renderGrid();
-        openModal(0, true);
-      });
-
-      copyBtn.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(window.location.href);
-          copyBtn.textContent = "Copied!";
-          setTimeout(() => { copyBtn.textContent = "Copy Link"; }, 1800);
-        } catch (_) {
-          copyBtn.textContent = "Copy failed";
-        }
-      });
-
-      document.querySelectorAll(".chip").forEach((chip) => {
-        chip.addEventListener("click", () => {
-          activeFilter = chip.dataset.filter;
-          document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
-          renderGrid();
-        });
-      });
-
-      document.addEventListener("keydown", (e) => {
-        if (!backdrop.classList.contains("open")) return;
-        if (e.key === "Escape") closeModal();
-        if (e.key === "ArrowLeft") openModal(currentIndex - 1, true);
-        if (e.key === "ArrowRight") openModal(currentIndex + 1, true);
-      });
-
-      initHero();
-      renderGrid();
-
-      // Direct deep-link support (#slug)
-      const initialHash = window.location.hash.replace(/^#/, "");
-      if (initialHash) {
-        const matchIdx = visibleReleases.findIndex((r) => r.slug === initialHash);
-        if (matchIdx >= 0) openModal(matchIdx, false);
-      }
-    })();
-  </script>
+  <p>Redirecting to <a href="{safe_target}">{safe_label}</a>&hellip;</p>
 </body>
 </html>
 """
+    (dest_dir / "index.html").write_text(doc, encoding="utf-8")
 
 
-def write_html(releases: list[dict], base_url: str, has_og_image: bool) -> None:
-    base = base_url.rstrip("/")
-    years = [r["year"] for r in releases if r.get("year")]
-    if years:
-        span = f"{min(years)}–{max(years)}" if min(years) != max(years) else str(min(years))
-        og_desc = f"{len(releases)} holiday EPs & singles ({span}). Stream straight from Bandcamp."
-    else:
-        og_desc = f"{len(releases)} holiday EPs & singles. Stream straight from Bandcamp."
-
-    # Escape </ so embedded JSON can never prematurely close the <script> tag
-    safe_json = json.dumps(releases, ensure_ascii=False).replace("</", "<\\/")
-
-    og_image_url = f"{base}/assets/og-collage.jpg" if has_og_image else ""
-
-    html = (
-        HTML_TEMPLATE
-        .replace("__SITE_TITLE__", SITE_TITLE)
-        .replace("__OG_DESC__", og_desc)
-        .replace("__OG_URL__", f"{base}/")
-        .replace("__OG_IMAGE_URL__", og_image_url)
-        .replace("__RELEASES_JSON__", safe_json)
-    )
-    OUT_HTML.write_text(html, encoding="utf-8")
+def page_href(path):
+    p = "/" + path.strip("/")
+    return "/" if p == "/" else p + "/"
 
 
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--refresh", action="store_true", help="Re-fetch metadata and covers")
+    ap.add_argument("--check-links", action="store_true", help="Check streaming URLs & print playlist titles")
+    args = ap.parse_args()
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=f"Build static {SITE_TITLE} site from Bandcamp URLs.")
-    parser.add_argument("--refresh", action="store_true", help="Re-scrape all URLs and re-download covers.")
-    parser.add_argument("--regen-colors", action="store_true", help="Recompute all colors from artwork and overwrite colors.md.")
-    parser.add_argument("--base-url", default=DEFAULT_BASE_URL, help="Public base URL for og:image/og:url (e.g. https://webb.tj/xmas).")
-    args = parser.parse_args()
+    cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    site = cfg["site"]
+    base_url = site.get("base_url", "https://webb.tj").rstrip("/")
+    assets_name = site.get("assets_dir", "page-assets").strip("/")
+    assets_dir = ROOT / assets_name
+    covers_dir = assets_dir / "covers"
+    cache_dir = assets_dir / "cache"
+    cache_path = cache_dir / "releases.json"
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    covers_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir.mkdir(parents=True, exist_ok=True)
 
-    if not URLS_FILE.exists():
-        URLS_FILE.write_text(
-            "# Paste one Bandcamp album or track URL per line.\n"
-            "# Example:\n"
-            "# https://tjwebb.bandcamp.com/album/your-release\n",
-            encoding="utf-8",
-        )
-        print(f"Created starter {URLS_FILE.name}. Add your Bandcamp URLs and run python3 build.py again.")
-        return
+    # Normalize links in-memory
+    releases_cfg = dict(cfg.get("releases", {}))
+    for key, entry in releases_cfg.items():
+        links = entry.get("links", {})
+        entry["links"] = {plat: clean_url(plat, u) for plat, u in links.items() if u}
 
-    urls = [
-        line.strip().rstrip("/")
-        for line in URLS_FILE.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.strip().startswith("#")
-    ]
-    if not urls:
-        print(f"No URLs found in {URLS_FILE.name}. Add at least one Bandcamp URL.")
-        return
-
-    # Load existing cached releases
-    cached_by_url: dict[str, dict] = {}
-    if OUT_JSON.exists():
-        for item in json.loads(OUT_JSON.read_text(encoding="utf-8")):
-            cached_by_url[item["url"].rstrip("/")] = item
-
-    # Fetch metadata & covers
-    releases: list[dict] = []
-    for url in urls:
-        cached = cached_by_url.get(url)
-        cover_ok = bool(cached and cached.get("cover") and (ROOT / cached["cover"]).exists())
-        if cached and cover_ok and not args.refresh:
-            releases.append(cached)
+    # Expand urls_file pages (e.g. Creepy Christmas -> urls.txt)
+    page_url_keys = {}
+    for page in cfg.get("pages", []):
+        urls_file = page.get("urls_file")
+        if not urls_file:
             continue
+        p_slug = page["path"].strip("/") or "home"
+        keys = []
+        for raw_url in load_urls_file(ROOT / urls_file):
+            bc = clean_url("bandcamp", raw_url)
+            slug = re.sub(r"[^a-z0-9-]+", "-", bc.rstrip("/").split("/")[-1].lower()).strip("-")
+            rkey = f"{p_slug}-{slug}"
+            if rkey not in releases_cfg:
+                releases_cfg[rkey] = {"links": {"bandcamp": bc}}
+            keys.append(rkey)
+        page_url_keys[page["path"]] = keys
 
+    # Load cache
+    cache = {}
+    if cache_path.exists() and not args.refresh:
         try:
-            print(f"Fetching {url} ...")
-            releases.append(fetch_release(url))
-            time.sleep(1.2)
-        except Exception as exc:
-            print(f"  WARN: {exc}")
-            if cached:
-                print("  Keeping cached metadata for this release.")
-                releases.append(cached)
+            cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        except Exception:
+            cache = {}
 
-    # Sort newest first
-    releases.sort(key=lambda r: (r.get("sort_ts") or 0.0, r.get("year") or 0, r.get("title", "")), reverse=True)
-
-    # Read or generate colors.md
-    existing_colors = {} if args.regen_colors else read_colors_md(COLORS_MD)
-    for r in releases:
-        key = r["url"].rstrip("/")
-        if key in existing_colors:
-            r["accent"], r["glow"] = existing_colors[key]
+    # Populate metadata + covers
+    resolved = {}
+    for key, entry in releases_cfg.items():
+        links = entry.get("links", {})
+        bc_url = links.get("bandcamp", "")
+        cached = cache.get(key)
+        if cached and not args.refresh and cached.get("bandcamp_url") == bc_url:
+            meta = dict(cached)
         else:
-            cover_path = ROOT / r["cover"] if r.get("cover") else None
-            if cover_path and cover_path.exists():
-                r["accent"], r["glow"] = extract_palette(cover_path)
+            print(f"Fetching: {key}")
+            meta = {"bandcamp_url": bc_url}
+            if bc_url:
+                try:
+                    meta.update(scrape_bandcamp(bc_url))
+                except Exception as exc:
+                    print(f"  [warn] Bandcamp scrape failed for {bc_url}: {exc}")
+
+        if entry.get("title"):
+            meta["title"] = entry["title"]
+        if not meta.get("title"):
+            meta["title"] = key.replace("-", " ").title()
+
+        cover_file = covers_dir / f"{key}.jpg"
+        if args.refresh or not cover_file.exists():
+            cover_url = ""
+            if entry.get("cover_source") == "apple" and links.get("apple"):
+                cover_url = fetch_apple_cover(links["apple"]) or ""
+            if not cover_url and entry.get("cover_source") in ("apple", "spotify") and links.get("spotify"):
+                cover_url = fetch_og_image(links["spotify"]) or ""
+            if not cover_url:
+                cover_url = meta.get("cover_url", "")
+            if cover_url:
+                try:
+                    download_cover(cover_url, cover_file)
+                    meta["cover_source_url"] = cover_url
+                except Exception as exc:
+                    print(f"  [warn] Cover download failed for {key}: {exc}")
+
+        meta["links"] = links
+        meta["cover"] = f"/{assets_name}/covers/{key}.jpg" if cover_file.exists() else ""
+        meta["sort_date"] = normalize_date_sort(meta.get("date", ""), meta.get("year", ""))
+
+        accent_dark, glow_dark, is_neutral = extract_palette(cover_file, mode="dark")
+        accent_paper, glow_paper, _ = extract_palette(cover_file, mode="paper")
+        meta["palette"] = {
+            "dark_accent": accent_dark,
+            "dark_glow": glow_dark,
+            "paper_accent": accent_paper,
+            "paper_glow": glow_paper,
+            "neutral": is_neutral,
+        }
+        cache[key] = {k: v for k, v in meta.items() if k != "links"}
+        resolved[key] = meta
+
+    cache_path.write_text(json.dumps(cache, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    # Shared CSS / JS
+    css_text = build_css()
+    js_text = build_js()
+    (assets_dir / "site.css").write_text(css_text, encoding="utf-8")
+    (assets_dir / "site.js").write_text(js_text, encoding="utf-8")
+    css_ver = hashlib.sha256(css_text.encode("utf-8")).hexdigest()[:8]
+    js_ver = hashlib.sha256(js_text.encode("utf-8")).hexdigest()[:8]
+
+    # Nav + Footer HTML pieces
+    nav_pages = [p for p in cfg["pages"] if p.get("in_nav", True)]
+    streaming_icons = render_icon_row(site.get("streaming", []))
+    social_icons = render_icon_row(site.get("socials", []))
+
+    colors_lines = ["# Extracted Palette Reference", ""]
+    if not HAS_PIL:
+        colors_lines.append("> Note: Install Pillow (`pkg install python-pillow`) for cover color extraction.")
+        colors_lines.append("")
+
+    # Build pages
+    for page in cfg["pages"]:
+        raw_path = page["path"]
+        out_dir = ROOT if raw_path == "/" else ROOT / raw_path.strip("/")
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        title = page["title"]
+        layout = page.get("layout", "grid")
+        theme = page.get("theme", "auto")
+
+        if layout == "orbit":
+            main_key = page["main"]
+            sat_keys = list(page.get("satellites", []))
+            keys = [main_key] + sat_keys
+            palette_ref = main_key
+        else:
+            keys = list(page_url_keys.get(raw_path, page.get("releases", [])))
+            if layout == "grid":
+                default_sort = "date_desc" if page.get("urls_file") else "manual"
+                sort_mode = page.get("sort", default_sort)
+                if sort_mode == "date_desc":
+                    keys.sort(key=lambda k: resolved[k].get("sort_date", ""), reverse=True)
+            palette_ref = page.get("accent_from") or (keys[0] if keys else "")
+
+        # Theme & accent selection
+        body_cls = ""
+        accent = "#b8b8c0"
+        glow = "rgba(184, 184, 192, 0.14)"
+        if theme == "mono":
+            body_cls = "theme-mono"
+            accent = "#d4d4d8"
+            glow = "rgba(220, 220, 225, 0.1)"
+        elif theme == "paper":
+            body_cls = "theme-paper"
+            if palette_ref and palette_ref in resolved:
+                accent = resolved[palette_ref]["palette"]["paper_accent"]
+                if resolved[palette_ref]["palette"]["neutral"]:
+                    accent = "#1f4fa3"
             else:
-                r["accent"], r["glow"] = "#d94f56", "#3b6998"
+                accent = "#1f4fa3"
+            glow = "rgba(31, 79, 163, 0.06)"
+        else:
+            if palette_ref and palette_ref in resolved:
+                accent = resolved[palette_ref]["palette"]["dark_accent"]
+                glow = f"{resolved[palette_ref]['palette']['dark_glow']}55"
 
-    write_colors_md(COLORS_MD, releases)
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    OUT_JSON.write_text(json.dumps(releases, indent=2, ensure_ascii=False), encoding="utf-8")
+        if page.get("accent"):
+            accent = page["accent"]
 
-    has_og = build_og_collage(releases, OG_IMAGE_PATH)
-    write_html(releases, args.base_url, has_og)
+        colors_lines.append(f"- **{title}** (`{raw_path}`, `{layout}`, `{theme}`): accent `{accent}`")
 
-    print(
-        f"Done! {len(releases)} releases -> {OUT_HTML.name}, {COLORS_MD.name}, "
-        f"{OUT_JSON.relative_to(ROOT)}" + (f", {OG_IMAGE_PATH.relative_to(ROOT)}" if has_og else "")
-    )
+        # Body content by layout
+        if layout == "orbit":
+            main_key = page["main"]
+            sat_keys = list(page.get("satellites", []))
+            if not sat_keys:
+                hub_html = render_sleeve(main_key, resolved[main_key], "orbit-hub")
+                content_html = f'<section class="orbit-wrap"><div class="orbit-stage solo">{hub_html}</div></section>'
+            else:
+                hub_html = render_sleeve(main_key, resolved[main_key], "orbit-hub", drift_idx=0)
+                sats_html = "".join(
+                    render_sleeve(sk, resolved[sk], "orbit-sat", drift_idx=i + 1)
+                    for i, sk in enumerate(sat_keys)
+                )
+                content_html = (
+                    '<section class="orbit-wrap"><div class="orbit-stage">'
+                    '<svg class="orbit-lines" aria-hidden="true"></svg>'
+                    f'{hub_html}<div class="orbit-sat-tray">{sats_html}</div>'
+                    "</div></section>"
+                )
+        elif layout == "showcase":
+            cols = max(1, min(3, len(keys)))
+            cards = "".join(render_sleeve(k, resolved[k]) for k in keys)
+            content_html = f'<section class="showcase-grid" style="--cols:{cols};">{cards}</section>'
+        else:
+            has_singles = any(resolved[k].get("release_type") == "Single" for k in keys)
+            has_larger = any(resolved[k].get("release_type") != "Single" for k in keys)
+            filters_html = ""
+            if has_singles and has_larger:
+                filters_html = (
+                    '<div class="filter-bar" role="group" aria-label="Filter releases">'
+                    '<button type="button" class="filter-chip active" data-filter="all">All</button>'
+                    '<button type="button" class="filter-chip" data-filter="release">Albums &amp; EPs</button>'
+                    '<button type="button" class="filter-chip" data-filter="single">Singles</button>'
+                    "</div>"
+                )
+            cards = "".join(render_sleeve(k, resolved[k], include_kind=True) for k in keys)
+            content_html = f'{filters_html}<section class="release-grid">{cards}</section>'
+
+        # Nav links
+        nav_links = []
+        for np in nav_pages:
+            href = page_href(np["path"])
+            label = html.escape(np.get("nav_label") or np["title"])
+            cur = ' aria-current="page"' if np["path"] == raw_path else ""
+            nav_links.append(f'<a href="{href}"{cur}>{label}</a>')
+
+        # Embedded JSON for modal
+        page_releases = {
+            k: {
+                "title": resolved[k].get("title", k),
+                "year": resolved[k].get("year", ""),
+                "release_type": resolved[k].get("release_type", ""),
+                "cover": resolved[k].get("cover", ""),
+                "embed_type": resolved[k].get("embed_type", ""),
+                "embed_id": resolved[k].get("embed_id", ""),
+                "track_count": resolved[k].get("track_count", 0),
+                "links": resolved[k].get("links", {}),
+            }
+            for k in keys
+        }
+        payload = json.dumps(
+            {
+                "releases": page_releases,
+                "icons": {p: ICONS[p] for p in PLATFORM_ORDER},
+                "labels": {p: PLATFORM_LABELS[p] for p in PLATFORM_ORDER},
+                "order": PLATFORM_ORDER,
+                "accent": accent,
+            },
+            ensure_ascii=False,
+        ).replace("</", "<\\/")
+
+        canonical = base_url + page_href(raw_path)
+        page_html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{html.escape(title)} · {html.escape(site['name'])}</title>
+  <link rel="canonical" href="{html.escape(canonical)}" />
+  <link rel="stylesheet" href="/{assets_name}/site.css?v={css_ver}" />
+  <style>:root{{--accent:{accent};--glow:{glow};}}</style>
+</head>
+<body class="{body_cls}">
+  <header class="site-header">
+    <a class="brand" href="/">{html.escape(site['name'])}</a>
+    <span class="header-title">{html.escape(title)}</span>
+    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-drawer">Menu</button>
+  </header>
+
+  <div class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="site-drawer" class="drawer" aria-hidden="true" aria-label="Site navigation">
+    <div>
+      <div class="drawer-head">
+        <span class="drawer-label">Collections</span>
+        <button type="button" class="drawer-close" aria-label="Close menu">&times;</button>
+      </div>
+      <nav class="drawer-nav">{"".join(nav_links)}</nav>
+    </div>
+    <div class="drawer-links">
+      <div><div class="drawer-group-label">Listen</div><div class="icon-row">{streaming_icons}</div></div>
+      <div><div class="drawer-group-label">Follow</div><div class="icon-row">{social_icons}</div></div>
+    </div>
+  </aside>
+
+  <main class="page-main">
+    <div class="page-heading"><h1>{html.escape(title)}</h1></div>
+    {content_html}
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-group"><span class="footer-label">Listen</span><div class="icon-row">{streaming_icons}</div></div>
+    <div class="footer-group"><span class="footer-label">Follow</span><div class="icon-row">{social_icons}</div></div>
+  </footer>
+
+  <div id="release-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal">
+      <div class="modal-top">
+        <div>
+          <h2 class="modal-title"></h2>
+          <p class="modal-sub"></p>
+        </div>
+        <button type="button" class="modal-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-player"></div>
+      <div class="modal-links"></div>
+      <div class="modal-util"><button type="button" class="copy-link-btn">Copy link</button></div>
+    </div>
+  </div>
+
+  <script id="page-data" type="application/json">{payload}</script>
+  <script src="/{assets_name}/site.js?v={js_ver}" defer></script>
+</body>
+</html>
+"""
+        (out_dir / "index.html").write_text(page_html, encoding="utf-8")
+
+    # Redirect stubs (only writes index.html; leaves existing directory files untouched)
+    for redir in cfg.get("redirects", []):
+        write_redirect(redir["from"], redir["to"], redir.get("label", site["name"]), base_url)
+
+    # Save palette summary
+    colors_lines.extend(["", "## Per-Release Extracted Accents", ""])
+    for key in sorted(resolved.keys()):
+        p = resolved[key]["palette"]
+        note = " (neutral fallback)" if p["neutral"] else ""
+        colors_lines.append(
+            f"- `{key}` ({resolved[key]['title']}): dark `{p['dark_accent']}` · paper `{p['paper_accent']}`{note}"
+        )
+    (assets_dir / "colors.md").write_text("\n".join(colors_lines) + "\n", encoding="utf-8")
+
+    print(f"\nBuilt {len(cfg['pages'])} pages and {len(cfg.get('redirects', []))} redirect(s) into {ROOT}")
+
+    if args.check_links:
+        check_links(resolved)
 
 
 if __name__ == "__main__":

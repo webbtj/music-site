@@ -1,0 +1,369 @@
+{
+  "site": {
+    "name": "TJ Webb",
+    "base_url": "https://webb.tj",
+    "assets_dir": "page-assets",
+    "streaming": [
+      {
+        "id": "bandcamp",
+        "label": "Bandcamp",
+        "url": "https://tjwebb.bandcamp.com"
+      },
+      {
+        "id": "spotify",
+        "label": "Spotify",
+        "url": "https://open.spotify.com/artist/2vTwnB91s8C8IEfrnCm7tb"
+      },
+      {
+        "id": "apple",
+        "label": "Apple Music",
+        "url": "https://music.apple.com/artist/tj-webb/1094437105"
+      },
+      {
+        "id": "tidal",
+        "label": "Tidal",
+        "url": "https://tidal.com/artist/tj-webb/7862389"
+      },
+      {
+        "id": "youtube_music",
+        "label": "YouTube Music",
+        "url": "https://music.youtube.com/channel/UC_0JrJBjPf9IOmpNBAd8M_g"
+      }
+    ],
+    "socials": [
+      {
+        "id": "instagram",
+        "label": "Instagram",
+        "url": "https://www.instagram.com/webb.tj"
+      },
+      {
+        "id": "threads",
+        "label": "Threads",
+        "url": "https://www.threads.com/@webb.tj"
+      },
+      {
+        "id": "facebook",
+        "label": "Facebook",
+        "url": "https://www.facebook.com/TJWebbMusic"
+      },
+      {
+        "id": "twitter",
+        "label": "Twitter",
+        "url": "https://twitter.com/webbtj"
+      }
+    ]
+  },
+  "redirects": [
+    {
+      "from": "/worms",
+      "to": "/",
+      "label": "Worms"
+    }
+  ],
+  "releases": {
+    "worms": {
+      "title": "Worms",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/worms",
+        "spotify": "https://open.spotify.com/album/3iHiDh3r4Eadcmw2vCmLrv",
+        "apple": "https://music.apple.com/album/worms/1615286706",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_n4Z9IX0eqLSr5mEy85G9WWAjNAgz9KvMo",
+        "tidal": "https://tidal.com/album/worms/221738189"
+      }
+    },
+    "everyone-but-you": {
+      "title": "Everyone But You",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/track/everyone-but-you-4",
+        "spotify": "https://open.spotify.com/album/05y23IKRscB512N1WzHxOg",
+        "apple": "https://music.apple.com/album/everyone-but-you-single/1612866058",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_njtREsCbUkIgW4_Cdu42-yKRaUIHaYlHI",
+        "tidal": "https://tidal.com/album/everyone-but-you/219453427"
+      }
+    },
+    "everyone-but-you-nighttime-remix": {
+      "title": "Everyone But You (Nighttime Remix)",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/everyone-but-you-nighttime-remix",
+        "spotify": "https://open.spotify.com/album/54asnTMT3bCnqp6gpc5GCf",
+        "apple": "https://music.apple.com/album/everyone-but-you-nighttime-remix-single/1614781874",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_mTBTRH3D56xAaexWWG6ekBRfT6p39pntM",
+        "tidal": "https://tidal.com/album/everyone-but-you-nighttime-remix/221273356"
+      }
+    },
+    "dinosaurs-are-real": {
+      "title": "Dinosaurs Are Real",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/dinosaurs-are-real",
+        "spotify": "https://open.spotify.com/album/0K25i0fzSEKb79gesVSFl4",
+        "apple": "https://music.apple.com/album/dinosaurs-are-real-ep/1615999074",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_nG-1TFw2D-nhSUfItJzEO17u_9Mp1Mh3c",
+        "tidal": "https://tidal.com/album/dinosaurs-are-real/222350331"
+      }
+    },
+    "dont-fit-remixes": {
+      "title": "Don't Fit (Remixes)",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/dont-fit-remixes",
+        "spotify": "https://open.spotify.com/album/3eAWMqSuXkNO24wLUe53k3",
+        "apple": "https://music.apple.com/album/dont-fit-remixes-ep/1616995549",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_l1hGmGSLZPc2nIkbOgi1-pqH7DwKYBEls",
+        "tidal": "https://tidal.com/album/dont-fit-remixes/223196840"
+      }
+    },
+    "on-fire": {
+      "title": "On Fire",
+      "cover_source": "apple",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/on-fire-deluxe",
+        "spotify": "https://open.spotify.com/album/1Hn218ysZ9ZtM1lQCi4iDj",
+        "apple": "https://music.apple.com/album/on-fire-ep/1748923877",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_mv1db3nqoHj2SO1vuVF5TFnBdl5w9pqnA",
+        "tidal": "https://tidal.com/album/on-fire/365655407"
+      }
+    },
+    "tj-goes-to-hell": {
+      "title": "TJ Goes To Hell",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/tj-goes-to-hell",
+        "spotify": "https://open.spotify.com/album/33l5XHDYVnQqTkXknLhw5r",
+        "apple": "https://music.apple.com/album/tj-goes-to-hell/1591454418",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_nb44ZBWS_3oVf1lrCL9OCRfehe4qQMFC0",
+        "tidal": "https://tidal.com/album/tj-goes-to-hell/202037173"
+      }
+    },
+    "mormon-turkeys": {
+      "title": "What Are Chickens If Not Mormon Turkeys?",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/what-are-chickens-if-not-mormon-turkeys",
+        "spotify": "https://open.spotify.com/album/3HG6H9ldur4hB0VFaeGUzK",
+        "apple": "https://music.apple.com/album/what-are-chickens-if-not-mormon-turkeys/1556470603",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_lnt-KsdeCEtXMZAh9bpQD6as8QVsTvfv4",
+        "tidal": "https://tidal.com/album/what-are-chickens-if-not-mormon-turkeys/175746448"
+      }
+    },
+    "of-the-pig-first": {
+      "title": "...of the pig, first",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/of-the-pig-first",
+        "spotify": "https://open.spotify.com/album/4asyXWrTXDbUzZaAJAADyv",
+        "apple": "https://music.apple.com/album/of-the-pig-first/1599994348",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_nSVzvyWWqfEDPqvb3qp13YZQ60k4Bz3fE",
+        "tidal": "https://tidal.com/album/of-the-pig-first/208908975"
+      }
+    },
+    "curse-of-the-pig": {
+      "title": "Curse of the Pig",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/track/curse-of-the-pig"
+      }
+    },
+    "fear-of-the-pig": {
+      "title": "Fear of the Pig",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/track/fear-of-the-pig",
+        "spotify": "https://open.spotify.com/album/7n3WoCImrbLIoiLfHQh4Ia",
+        "apple": "https://music.apple.com/album/fear-of-the-pig-single/1588496190",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_lVAMEJyNR04HlES8rAO40MV-2rCDxhN-A",
+        "tidal": "https://tidal.com/album/fear-of-the-pig/199708608"
+      }
+    },
+    "et-omne-aetheris": {
+      "title": "Et omne Ætheris;",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/et-omne-theris",
+        "spotify": "https://open.spotify.com/album/3FykCk0Y0XEVFI1DZLPpwK",
+        "apple": "https://music.apple.com/album/et-omne-%C3%A6theris/1594920474",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_mrkVtqkP57sep6q1wCmTKR0heXA9jwNyA",
+        "tidal": "https://tidal.com/album/et-omne-%C3%A6theris/204801388"
+      }
+    },
+    "air": {
+      "title": "Air",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/track/air",
+        "spotify": "https://open.spotify.com/album/4nCzmfHuehcc0lo0mui7NI",
+        "apple": "https://music.apple.com/album/air-single/1580293958",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_l46gELNXVjtuQkm7l_VLN5W21fbORtYj8",
+        "tidal": "https://tidal.com/album/air/193582611"
+      }
+    },
+    "earth": {
+      "title": "Earth",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/track/earth",
+        "spotify": "https://open.spotify.com/album/5NT7pxY0IcLH48d3IOJsFJ",
+        "apple": "https://music.apple.com/album/earth-single/1581653549",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_mHKeY8IJ-7zoYnj2o7lMzLEBTw_vAQapA",
+        "tidal": "https://tidal.com/album/earth/194476019"
+      }
+    },
+    "logic-and-guns": {
+      "title": "Logic & Guns",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/logic-guns",
+        "spotify": "https://open.spotify.com/album/6pxN5M0xXF7dyRJWJRPDsf",
+        "apple": "https://music.apple.com/album/logic-guns-ep/1117241373",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_mOO6mM05J1krKd0bvifd_VqhOlxA5MJmQ",
+        "tidal": "https://tidal.com/album/61113028"
+      }
+    },
+    "volume-one": {
+      "title": "Volume One",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/volume-one",
+        "spotify": "https://open.spotify.com/album/3WilLdoUSSKeGj6pTF1hMc",
+        "apple": "https://music.apple.com/album/volume-one/1246574161",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_k1pmw5NcHa6cnaj5bEbcHaJuynDXU-79Y",
+        "tidal": "https://tidal.com/album/74913817"
+      }
+    },
+    "god-complex": {
+      "title": "God Complex",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/god-complex",
+        "spotify": "https://open.spotify.com/album/1KmRrMxb0YzPKTUmejnE2w",
+        "apple": "https://music.apple.com/album/god-complex-ep/1246584967",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_mgrCNQ7cusqEvN5Z2thBsugwo30epFn1g",
+        "tidal": "https://tidal.com/album/74914660"
+      }
+    },
+    "this-ones-gonna-hurt": {
+      "title": "This One's Gonna Hurt",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/this-ones-gonna-hurt",
+        "spotify": "https://open.spotify.com/album/2rIlmnHUDZkQ8flWFT6Wl7",
+        "apple": "https://music.apple.com/album/this-ones-gonna-hurt-ep/1246596869",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_maTXuvsJPhnT1dROGqX5JNNzPmS2ZiQ80",
+        "tidal": "https://tidal.com/album/74914942"
+      }
+    },
+    "words-are-useless": {
+      "title": "Words Are Useless",
+      "links": {
+        "bandcamp": "https://tjwebb.bandcamp.com/album/words-are-useless",
+        "spotify": "https://open.spotify.com/album/2PbgTfxYvblfH6QYSo5yii",
+        "apple": "https://music.apple.com/album/words-are-useless/1246555140",
+        "youtube_music": "https://music.youtube.com/playlist?list=OLAK5uy_lUcMk4zV9OiodnhbQ64RdS00IbVNTjpqY",
+        "tidal": "https://tidal.com/album/74912453"
+      }
+    }
+  },
+  "pages": [
+    {
+      "path": "/",
+      "title": "Worms",
+      "layout": "orbit",
+      "theme": "mono",
+      "main": "worms",
+      "satellites": [
+        "everyone-but-you",
+        "everyone-but-you-nighttime-remix",
+        "dinosaurs-are-real",
+        "dont-fit-remixes",
+        "on-fire"
+      ],
+      "in_nav": true
+    },
+    {
+      "path": "/hell",
+      "title": "TJ Goes To Hell",
+      "layout": "orbit",
+      "theme": "auto",
+      "main": "tj-goes-to-hell",
+      "satellites": [],
+      "in_nav": true
+    },
+    {
+      "path": "/turkeys",
+      "title": "What Are Chickens If Not Mormon Turkeys?",
+      "layout": "orbit",
+      "theme": "auto",
+      "main": "mormon-turkeys",
+      "satellites": [],
+      "in_nav": true
+    },
+    {
+      "path": "/pig",
+      "title": "...of the pig",
+      "layout": "orbit",
+      "theme": "auto",
+      "main": "of-the-pig-first",
+      "satellites": [
+        "curse-of-the-pig",
+        "fear-of-the-pig"
+      ],
+      "in_nav": true
+    },
+    {
+      "path": "/etomne",
+      "title": "Et omne Ætheris;",
+      "layout": "orbit",
+      "theme": "auto",
+      "main": "et-omne-aetheris",
+      "satellites": [
+        "air",
+        "earth"
+      ],
+      "in_nav": true
+    },
+    {
+      "path": "/logic-and-guns",
+      "title": "Logic & Guns",
+      "layout": "orbit",
+      "theme": "auto",
+      "main": "logic-and-guns",
+      "satellites": [],
+      "in_nav": true
+    },
+    {
+      "path": "/monsters",
+      "title": "And All That Were Left Were Monsters",
+      "nav_label": "Monsters",
+      "layout": "grid",
+      "theme": "auto",
+      "releases": [
+        "volume-one",
+        "this-ones-gonna-hurt",
+        "god-complex",
+        "words-are-useless"
+      ],
+      "in_nav": true,
+      "sort": "manual"
+    },
+    {
+      "path": "/alt",
+      "title": "Alt",
+      "layout": "showcase",
+      "theme": "auto",
+      "accent_from": "mormon-turkeys",
+      "releases": [
+        "worms",
+        "tj-goes-to-hell",
+        "mormon-turkeys"
+      ],
+      "in_nav": true
+    },
+    {
+      "path": "/instrumental",
+      "title": "Instrumental",
+      "layout": "showcase",
+      "theme": "auto",
+      "releases": [
+        "et-omne-aetheris",
+        "of-the-pig-first",
+        "words-are-useless"
+      ],
+      "in_nav": true
+    },
+    {
+      "path": "/xmas",
+      "title": "Creepy Christmas",
+      "layout": "grid",
+      "theme": "auto",
+      "urls_file": "urls.txt",
+      "in_nav": true,
+      "sort": "date_desc"
+    }
+  ]
+}
